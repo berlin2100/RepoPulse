@@ -1,0 +1,14 @@
+{
+  "name": "@repopulse/web",
+  "version": "0.5.0",
+  "private": true,
+  "description": "RepoPulse interactive dashboard (development server)",
+  "type": "module",
+  "scripts": {
+    "dev": "bun --hot src/dev.ts",
+    "start": "bun src/dev.ts"
+  },
+  "dependencies": {
+    "@repopulse/shared": "workspace:*"
+  }
+}

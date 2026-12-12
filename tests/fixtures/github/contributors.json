@@ -1,0 +1,26 @@
+[
+  {
+    "login": "ada",
+    "id": 1,
+    "html_url": "https://github.com/ada",
+    "contributions": 120,
+    "avatar_url": "https://avatars.githubusercontent.com/u/1?v=4",
+    "type": "User"
+  },
+  {
+    "login": "grace",
+    "id": 2,
+    "html_url": "https://github.com/grace",
+    "contributions": 80,
+    "avatar_url": "https://avatars.githubusercontent.com/u/2?v=4",
+    "type": "User"
+  },
+  {
+    "login": "dependabot[bot]",
+    "id": 3,
+    "html_url": "https://github.com/apps/dependabot",
+    "contributions": 5,
+    "avatar_url": "https://avatars.githubusercontent.com/in/29110?v=4",
+    "type": "Bot"
+  }
+]

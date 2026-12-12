@@ -1,0 +1,15 @@
+{
+  "name": "@repopulse/history",
+  "version": "0.5.0",
+  "private": true,
+  "description": "Versioned JSON storage for RepoPulse score history",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@repopulse/shared": "workspace:*"
+  }
+}

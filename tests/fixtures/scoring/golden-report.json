@@ -1,0 +1,536 @@
+{
+  "schemaVersion": "1.0",
+  "scoringModelVersion": "1.0.0",
+  "analyzedAt": "2026-12-09T00:00:00.000Z",
+  "repository": {
+    "id": 424242,
+    "name": "demo",
+    "fullName": "acme/demo",
+    "htmlUrl": "https://github.com/acme/demo",
+    "description": "Fixture repository for RepoPulse tests",
+    "mainLanguage": "TypeScript",
+    "stars": 1234,
+    "forks": 42
+  },
+  "available": true,
+  "overallScore": 54.6,
+  "scoreLabel": "needs-improvement",
+  "coverage": 100,
+  "confidence": 95,
+  "factors": [
+    {
+      "id": "developmentActivity",
+      "name": "Development Activity",
+      "score": 46.46,
+      "weight": 0.25,
+      "available": true,
+      "confidence": 80,
+      "evidence": [
+        {
+          "id": "activity.commit-recency",
+          "label": "Commit recency",
+          "source": "snapshot.commits[].date",
+          "status": "present",
+          "weight": 40,
+          "value": 0.5,
+          "explanation": "Piecewise decay applied to the age of the newest observed commit: 30 days = 100, 90 days = 60, 365 days = 20, 730+ days = 0."
+        },
+        {
+          "id": "activity.recent-frequency",
+          "label": "Recent commit frequency",
+          "source": "snapshot.commits[].date (last 30 days)",
+          "status": "present",
+          "weight": 35,
+          "value": 1,
+          "explanation": "Commit count inside the 30-day window, scaled against a documented target of 8 and capped at 100."
+        },
+        {
+          "id": "activity.consistency",
+          "label": "Commit consistency",
+          "source": "snapshot.commits[].date (last 84 days)",
+          "status": "present",
+          "weight": 25,
+          "value": 1,
+          "explanation": "Distinct active weeks in the last 84 days divided by 12 available weeks."
+        }
+      ],
+      "strengths": [
+        "A commit was observed 0.5 days before analysis."
+      ],
+      "weaknesses": [],
+      "explanation": "Scores the available commit set from recency (40%), recent frequency (35%), and consistency (25%). History coverage adjusts confidence only, never awarded points. 1 dated commit(s) were available."
+    },
+    {
+      "id": "maintenance",
+      "name": "Maintenance",
+      "score": 100,
+      "weight": 0.2,
+      "available": true,
+      "confidence": 100,
+      "evidence": [
+        {
+          "id": "maintenance.push-recency",
+          "label": "Last push recency",
+          "source": "snapshot.repository.pushedAt",
+          "status": "present",
+          "weight": 40,
+          "value": 0.5,
+          "explanation": "Decay applied to the last push date: 30 days = 100, 90 = 80, 180 = 55, 365 = 25, 730+ = 0."
+        },
+        {
+          "id": "maintenance.update-recency",
+          "label": "Last update recency",
+          "source": "snapshot.repository.updatedAt",
+          "status": "present",
+          "weight": 20,
+          "value": 8,
+          "explanation": "Decay applied to the last metadata update: 30 days = 100, 90 = 85, 180 = 65, 365 = 35, 730+ = 0."
+        },
+        {
+          "id": "maintenance.default-branch",
+          "label": "Default branch available",
+          "source": "snapshot.repository.defaultBranch",
+          "status": "present",
+          "weight": 20,
+          "value": true,
+          "explanation": "A default branch is structural evidence that the repository is usable."
+        },
+        {
+          "id": "maintenance.disabled-status",
+          "label": "Disabled status",
+          "source": "snapshot.repository.disabled",
+          "status": "present",
+          "weight": 20,
+          "value": false,
+          "explanation": "A disabled repository cannot be considered maintainable. Unknown status is left unavailable."
+        }
+      ],
+      "strengths": [
+        "The repository was pushed 0.5 days before analysis.",
+        "A default branch is present."
+      ],
+      "weaknesses": [],
+      "explanation": "Scores last push recency (40%), last update recency (20%), default branch availability (20%), and enabled status (20%). Missing timestamps lower confidence instead of awarding points."
+    },
+    {
+      "id": "documentation",
+      "name": "Documentation",
+      "score": 55,
+      "weight": 0.2,
+      "available": true,
+      "confidence": 100,
+      "evidence": [
+        {
+          "id": "documentation.readme",
+          "label": "README",
+          "source": "snapshot.indicators.readme",
+          "status": "present",
+          "weight": 25,
+          "value": "README.md",
+          "explanation": "README evidence was found in the collected data."
+        },
+        {
+          "id": "documentation.license",
+          "label": "License",
+          "source": "snapshot.indicators.license",
+          "status": "present",
+          "weight": 20,
+          "value": "LICENSE",
+          "explanation": "License evidence was found in the collected data."
+        },
+        {
+          "id": "documentation.contributing",
+          "label": "Contribution guide",
+          "source": "snapshot.fileTree",
+          "status": "missing",
+          "weight": 10,
+          "value": false,
+          "explanation": "Contribution guide evidence was not found in the collected data. A missing path is not proof that it does not exist elsewhere."
+        },
+        {
+          "id": "documentation.changelog",
+          "label": "Changelog",
+          "source": "snapshot.fileTree",
+          "status": "missing",
+          "weight": 10,
+          "value": false,
+          "explanation": "Changelog evidence was not found in the collected data. A missing path is not proof that it does not exist elsewhere."
+        },
+        {
+          "id": "documentation.security",
+          "label": "Security policy",
+          "source": "snapshot.fileTree",
+          "status": "missing",
+          "weight": 5,
+          "value": false,
+          "explanation": "Security policy evidence was not found in the collected data. A missing path is not proof that it does not exist elsewhere."
+        },
+        {
+          "id": "documentation.code-of-conduct",
+          "label": "Code of conduct",
+          "source": "snapshot.fileTree",
+          "status": "missing",
+          "weight": 5,
+          "value": false,
+          "explanation": "Code of conduct evidence was not found in the collected data. A missing path is not proof that it does not exist elsewhere."
+        },
+        {
+          "id": "documentation.directory",
+          "label": "Documentation directory",
+          "source": "snapshot.fileTree",
+          "status": "missing",
+          "weight": 10,
+          "value": false,
+          "explanation": "Documentation directory evidence was not found in the collected data. A missing path is not proof that it does not exist elsewhere."
+        },
+        {
+          "id": "documentation.description",
+          "label": "Repository description",
+          "source": "snapshot.repository.description",
+          "status": "present",
+          "weight": 10,
+          "value": true,
+          "explanation": "Repository description evidence was found in the collected data."
+        },
+        {
+          "id": "documentation.homepage",
+          "label": "Homepage",
+          "source": "snapshot.repository.homepage",
+          "status": "missing",
+          "weight": 5,
+          "value": false,
+          "explanation": "Homepage evidence was not found in the collected data. A missing path is not proof that it does not exist elsewhere."
+        }
+      ],
+      "strengths": [
+        "README evidence found: README.md.",
+        "License evidence found: LICENSE.",
+        "Repository description is present."
+      ],
+      "weaknesses": [
+        "Contribution guide evidence was not found.",
+        "Changelog evidence was not found.",
+        "Security policy evidence was not found.",
+        "Code of conduct evidence was not found.",
+        "Documentation directory evidence was not found.",
+        "Homepage evidence was not found."
+      ],
+      "explanation": "Documentation is scored from observed root files, documentation directories, and repository metadata. Missing paths mean evidence was not found, not that the files cannot exist elsewhere."
+    },
+    {
+      "id": "testingAndCi",
+      "name": "Testing and CI Evidence",
+      "score": 43,
+      "weight": 0.2,
+      "available": true,
+      "confidence": 100,
+      "evidence": [
+        {
+          "id": "testing.test-files",
+          "label": "Test files or directories",
+          "source": "snapshot.fileTree / snapshot.indicators",
+          "status": "partial",
+          "weight": 30,
+          "value": "tests",
+          "explanation": "Test directories were reported but no test files matched the naming patterns. Partial credit reflects incomplete evidence."
+        },
+        {
+          "id": "testing.test-config",
+          "label": "Test configuration",
+          "source": "snapshot.fileTree / snapshot.indicators",
+          "status": "missing",
+          "weight": 10,
+          "value": null,
+          "explanation": "Recognised test configuration files were checked in the collected tree."
+        },
+        {
+          "id": "testing.github-actions",
+          "label": "GitHub Actions workflow",
+          "source": "snapshot.fileTree / snapshot.indicators",
+          "status": "present",
+          "weight": 25,
+          "value": ".github/workflows/ci.yml",
+          "explanation": "Workflow presence is evidence of CI configuration, not proof that CI passes."
+        },
+        {
+          "id": "testing.other-ci",
+          "label": "Other CI configuration",
+          "source": "snapshot.fileTree / snapshot.indicators",
+          "status": "missing",
+          "weight": 10,
+          "value": null,
+          "explanation": "Common non-GitHub CI configuration files (GitLab, CircleCI, Travis, and similar)."
+        },
+        {
+          "id": "testing.coverage",
+          "label": "Coverage configuration",
+          "source": "snapshot.fileTree / snapshot.indicators",
+          "status": "missing",
+          "weight": 10,
+          "value": null,
+          "explanation": "Coverage tooling configuration was checked. It does not prove coverage thresholds are met."
+        },
+        {
+          "id": "testing.lint",
+          "label": "Lint configuration",
+          "source": "snapshot.fileTree / snapshot.indicators",
+          "status": "missing",
+          "weight": 8,
+          "value": null,
+          "explanation": "A lint configuration file was checked in the collected tree."
+        },
+        {
+          "id": "testing.typecheck",
+          "label": "Type-check configuration",
+          "source": "snapshot.fileTree / snapshot.indicators",
+          "status": "missing",
+          "weight": 7,
+          "value": null,
+          "explanation": "A type-check configuration file (for example tsconfig or mypy) was checked in the collected tree."
+        }
+      ],
+      "strengths": [
+        "Test directory evidence found (1).",
+        "GitHub Actions workflow evidence found (1)."
+      ],
+      "weaknesses": [
+        "No alternative CI configuration was found.",
+        "No coverage configuration was found.",
+        "No lint configuration was found.",
+        "No type-check configuration was found."
+      ],
+      "explanation": "Scores observed test files or directories, test configuration, GitHub Actions, other CI, coverage, lint, and type-check evidence. It describes evidence availability only; it does not claim tests or CI succeed."
+    },
+    {
+      "id": "developerCommunity",
+      "name": "Developer Community",
+      "score": 22.59,
+      "weight": 0.15,
+      "available": true,
+      "confidence": 100,
+      "evidence": [
+        {
+          "id": "community.contributor-breadth",
+          "label": "Contributor breadth",
+          "source": "snapshot.contributors",
+          "status": "present",
+          "weight": 35,
+          "value": 1,
+          "explanation": "Distinct contributors scaled against a documented target of 10 and capped at 100."
+        },
+        {
+          "id": "community.contributor-distribution",
+          "label": "Contributor distribution",
+          "source": "snapshot.contributors[].contributions",
+          "status": "present",
+          "weight": 30,
+          "value": 1,
+          "explanation": "Measures concentration by the top contributor's share of collected contributions. A share of 20% or less scores 100; a single contributor scores 0."
+        },
+        {
+          "id": "community.active-contributors",
+          "label": "Active contributors",
+          "source": "snapshot.contributors[].contributions",
+          "status": "present",
+          "weight": 15,
+          "value": 1,
+          "explanation": "Contributors with at least 5 collected contributions, scaled against a target of 3."
+        },
+        {
+          "id": "community.popularity",
+          "label": "Popularity signal",
+          "source": "snapshot.repository.stargazersCount / forksCount",
+          "status": "present",
+          "weight": 20,
+          "value": 1234,
+          "explanation": "Log-scaled stars (70%) and forks (30%), capped at 20% of this factor and therefore 3% of the overall model. Popularity is reported but never treated as proof of quality."
+        }
+      ],
+      "strengths": [],
+      "weaknesses": [
+        "Only 1 contributor(s) were observed.",
+        "A single contributor accounts for more than 70% of collected contributions."
+      ],
+      "explanation": "Scores contributor breadth (35%), distribution (30%), repeated participation (15%), and popularity (20%). Popularity contributes at most 20% of this factor (3% of the overall model) to keep reach separate from software quality."
+    }
+  ],
+  "recommendations": [
+    {
+      "id": "community.limited-contributors",
+      "priority": "medium",
+      "category": "community",
+      "title": "Limited contributor evidence",
+      "description": "Document how new contributors can participate and consider good-first-issue labels.",
+      "reason": "Only 1 distinct contributor(s) were observed.",
+      "evidence": [
+        "Contributors observed: 1"
+      ]
+    },
+    {
+      "id": "testing.unrecognized-test-files",
+      "priority": "medium",
+      "category": "testing",
+      "title": "Test files were not recognised inside test directories",
+      "description": "Use common test naming such as *.test.ts, *_test.go, or test_*.py so evidence is detected.",
+      "reason": "Test directories exist, but no file matched the documented test patterns.",
+      "evidence": [
+        "Test directory: tests"
+      ]
+    },
+    {
+      "id": "community.concentration",
+      "priority": "low",
+      "category": "community",
+      "title": "Contribution is concentrated in one account",
+      "description": "Spread review and maintenance responsibilities to reduce key-person risk.",
+      "reason": "The top contributor accounts for 100% of collected contributions.",
+      "evidence": [
+        "Top contributor share: 1",
+        "Contributors observed: 1"
+      ]
+    },
+    {
+      "id": "documentation.changelog-missing",
+      "priority": "low",
+      "category": "documentation",
+      "title": "No changelog was found",
+      "description": "Record notable changes so users can judge upgrade impact.",
+      "reason": "No CHANGELOG, HISTORY, or NEWS file was observed.",
+      "evidence": [
+        "CHANGELOG*/HISTORY*/NEWS*: not observed"
+      ]
+    },
+    {
+      "id": "documentation.contributing-missing",
+      "priority": "low",
+      "category": "documentation",
+      "title": "No contribution guide was found",
+      "description": "Document how to report issues, propose changes, and run the project locally.",
+      "reason": "No CONTRIBUTING file was observed in the collected tree.",
+      "evidence": [
+        "CONTRIBUTING*: not observed"
+      ]
+    },
+    {
+      "id": "documentation.security-missing",
+      "priority": "low",
+      "category": "documentation",
+      "title": "No security policy was found",
+      "description": "Add a SECURITY file describing how vulnerabilities should be reported.",
+      "reason": "No SECURITY file was observed in the collected tree.",
+      "evidence": [
+        "SECURITY*: not observed"
+      ]
+    },
+    {
+      "id": "testing.no-coverage-config",
+      "priority": "low",
+      "category": "testing",
+      "title": "No coverage configuration was found",
+      "description": "Consider measuring coverage so regressions in tested code are visible.",
+      "reason": "No recognised coverage configuration file was observed in the collected tree.",
+      "evidence": [
+        "Coverage configuration: 0"
+      ]
+    },
+    {
+      "id": "testing.no-lint-config",
+      "priority": "low",
+      "category": "testing",
+      "title": "No lint configuration was found",
+      "description": "Add a lint configuration to make style and correctness checks repeatable.",
+      "reason": "No recognised lint configuration file was observed in the collected tree.",
+      "evidence": [
+        "Lint configuration: 0"
+      ]
+    },
+    {
+      "id": "community.popularity-not-quality",
+      "priority": "informational",
+      "category": "community",
+      "title": "Popularity does not replace community evidence",
+      "description": "High stars can coexist with a small or concentrated contributor base; review participation separately.",
+      "reason": "The popularity signal is high while the community factor remains weak.",
+      "evidence": [
+        "Stars: 1234",
+        "Community factor score: 22.59"
+      ]
+    },
+    {
+      "id": "documentation.code-of-conduct-missing",
+      "priority": "informational",
+      "category": "documentation",
+      "title": "No code of conduct was found",
+      "description": "Consider adopting a code of conduct for community participation.",
+      "reason": "No CODE_OF_CONDUCT file was observed in the collected tree.",
+      "evidence": [
+        "CODE_OF_CONDUCT*: not observed"
+      ]
+    },
+    {
+      "id": "documentation.directory-missing",
+      "priority": "informational",
+      "category": "documentation",
+      "title": "No documentation directory was found",
+      "description": "Consider a docs directory for guides that do not belong in the README.",
+      "reason": "No docs, doc, or documentation directory was observed.",
+      "evidence": [
+        "docs/: not observed"
+      ]
+    },
+    {
+      "id": "documentation.homepage-missing",
+      "priority": "informational",
+      "category": "documentation",
+      "title": "No project homepage is set",
+      "description": "Set a homepage when documentation or a demo site exists.",
+      "reason": "The snapshot did not contain a homepage URL.",
+      "evidence": [
+        "snapshot.repository.homepage: null or empty"
+      ]
+    },
+    {
+      "id": "testing.no-typecheck-config",
+      "priority": "informational",
+      "category": "testing",
+      "title": "No type-check configuration was found",
+      "description": "If the project uses a typed language, commit its type-check configuration.",
+      "reason": "No recognised type-check configuration file was observed in the collected tree.",
+      "evidence": [
+        "Type-check configuration: 0"
+      ]
+    }
+  ],
+  "strengths": [
+    "The repository was pushed 0.5 days before analysis.",
+    "A default branch is present."
+  ],
+  "weaknesses": [
+    "Only 1 contributor(s) were observed.",
+    "A single contributor accounts for more than 70% of collected contributions.",
+    "No alternative CI configuration was found.",
+    "No coverage configuration was found.",
+    "No lint configuration was found.",
+    "No type-check configuration was found."
+  ],
+  "limitations": [
+    "RepoPulse health scores are an internal analytical model, not an official GitHub quality standard.",
+    "Scores describe evidence collected in one snapshot; they do not prove code quality, test success, or CI success.",
+    "Absence of a file in the collected tree means it was not observed, not that it does not exist elsewhere.",
+    "Commit metrics reflect the collected window (bounded by the ingestion limit), not the project's complete history."
+  ],
+  "metadata": {
+    "modelName": "RepoPulse Repository Health Model",
+    "scoringModelVersion": "1.0.0",
+    "generatedAt": "2026-12-09T00:00:00.000Z",
+    "totalWeight": 1,
+    "supportedWeight": 1,
+    "observationWindowDays": 365,
+    "documentation": "docs/scoring-model.md",
+    "dataCoverageNotes": [
+      "Commits collected: 1 (1 with usable dates).",
+      "Contributors collected: 1.",
+      "File tree entries: collected."
+    ]
+  }
+}

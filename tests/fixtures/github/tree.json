@@ -1,0 +1,83 @@
+{
+  "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "truncated": false,
+  "tree": [
+    {
+      "path": "README.md",
+      "type": "blob",
+      "size": 1200,
+      "sha": "b1",
+      "url": "https://api.github.com/repos/acme/demo/git/blobs/b1"
+    },
+    {
+      "path": "LICENSE",
+      "type": "blob",
+      "size": 1070,
+      "sha": "b2",
+      "url": "https://api.github.com/repos/acme/demo/git/blobs/b2"
+    },
+    {
+      "path": "package.json",
+      "type": "blob",
+      "size": 850,
+      "sha": "b3",
+      "url": "https://api.github.com/repos/acme/demo/git/blobs/b3"
+    },
+    {
+      "path": "tsconfig.json",
+      "type": "blob",
+      "size": 640,
+      "sha": "b4",
+      "url": "https://api.github.com/repos/acme/demo/git/blobs/b4"
+    },
+    {
+      "path": ".eslintrc.json",
+      "type": "blob",
+      "size": 300,
+      "sha": "b5",
+      "url": "https://api.github.com/repos/acme/demo/git/blobs/b5"
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "type": "blob",
+      "size": 700,
+      "sha": "b6",
+      "url": "https://api.github.com/repos/acme/demo/git/blobs/b6"
+    },
+    {
+      "path": "src",
+      "type": "tree",
+      "size": null,
+      "sha": "t1",
+      "url": "https://api.github.com/repos/acme/demo/git/trees/t1"
+    },
+    {
+      "path": "src/index.ts",
+      "type": "blob",
+      "size": 4200,
+      "sha": "b7",
+      "url": "https://api.github.com/repos/acme/demo/git/blobs/b7"
+    },
+    {
+      "path": "tests",
+      "type": "tree",
+      "size": null,
+      "sha": "t2",
+      "url": "https://api.github.com/repos/acme/demo/git/trees/t2"
+    },
+    {
+      "path": "tests/ingestion.test.ts",
+      "type": "blob",
+      "size": 900,
+      "sha": "b8",
+      "url": "https://api.github.com/repos/acme/demo/git/blobs/b8"
+    },
+    {
+      "path": "docs/README.md",
+      "type": "blob",
+      "size": 200,
+      "sha": "b9",
+      "url": "https://api.github.com/repos/acme/demo/git/blobs/b9"
+    }
+  ]
+}

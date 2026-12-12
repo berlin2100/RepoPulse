@@ -1,0 +1,54 @@
+[
+  {
+    "sha": "1111111111111111111111111111111111111111",
+    "commit": {
+      "message": "feat: add ingestion engine",
+      "author": {
+        "name": "Ada Lovelace",
+        "email": "ada@example.com",
+        "date": "2026-12-08T12:00:00Z"
+      },
+      "committer": {
+        "name": "Ada Lovelace",
+        "email": "ada@example.com",
+        "date": "2026-12-08T12:00:00Z"
+      }
+    },
+    "author": {
+      "login": "ada",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1?v=4"
+    },
+    "committer": {
+      "login": "ada",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1?v=4"
+    },
+    "url": "https://api.github.com/repos/acme/demo/commits/1111111111111111111111111111111111111111",
+    "html_url": "https://github.com/acme/demo/commit/1111111111111111111111111111111111111111"
+  },
+  {
+    "sha": "2222222222222222222222222222222222222222",
+    "commit": {
+      "message": "fix: handle empty contributors",
+      "author": {
+        "name": "Grace Hopper",
+        "email": "grace@example.com",
+        "date": "2026-12-07T10:30:00Z"
+      },
+      "committer": {
+        "name": "Grace Hopper",
+        "email": "grace@example.com",
+        "date": "2026-12-07T10:30:00Z"
+      }
+    },
+    "author": {
+      "login": "grace",
+      "avatar_url": "https://avatars.githubusercontent.com/u/2?v=4"
+    },
+    "committer": {
+      "login": "grace",
+      "avatar_url": "https://avatars.githubusercontent.com/u/2?v=4"
+    },
+    "url": "https://api.github.com/repos/acme/demo/commits/2222222222222222222222222222222222222222",
+    "html_url": "https://github.com/acme/demo/commit/2222222222222222222222222222222222222222"
+  }
+]

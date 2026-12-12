@@ -1,0 +1,7 @@
+# RepoPulse Bun configuration.
+#
+# Bun 1.4 defaults to an isolated node_modules layout, which does not create
+# root-level symlinks for workspace packages. The shared test suite and
+# tooling resolve workspace packages from the root, so pin the hoisted linker.
+[install]
+linker = "hoisted"
