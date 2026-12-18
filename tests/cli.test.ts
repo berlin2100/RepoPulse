@@ -19,7 +19,7 @@ describe("CLI scaffold", () => {
   test("prints the version", async () => {
     const { io, stdout, stderr } = createIO();
     expect(await runCli(["--version"], io)).toBe(0);
-    expect(stdout.join("")).toContain("RepoPulse 0.5.0");
+    expect(stdout.join("")).toContain("RepoPulse 0.6.0");
     expect(stderr).toHaveLength(0);
   });
 

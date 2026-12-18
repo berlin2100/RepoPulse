@@ -10,7 +10,17 @@ export {
   type GitHubClientOptions,
   type PaginatedResult,
   type PaginationOptions,
+  type RequestJsonOptions,
 } from "./http";
+
+export {
+  fetchGitBlobText,
+  type FetchGitBlobTextOptions,
+  type GitBlobTextFailure,
+  type GitBlobTextFailureReason,
+  type GitBlobTextResult,
+  type GitBlobTextSuccess,
+} from "./blobs";
 
 export {
   GitHubAuthError,
@@ -63,7 +73,9 @@ export {
   type GitHubIngestionOptions,
 } from "./snapshot";
 export {
+  createGitHubClientFromEnv,
   createGitHubIngestionFromEnv,
+  resolveGitHubTreeEntryLimit,
   type EnvRecord,
   type GitHubIngestionFactoryOverrides,
 } from "./factory";

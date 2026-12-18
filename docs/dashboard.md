@@ -4,6 +4,8 @@
 
 The RepoPulse dashboard is a professional, responsive GitHub Repository Intelligence interface implemented in Phase 3. It consumes the existing `POST /api/score` endpoint and displays the real `RepositoryIntelligenceReportDTO` without re-implementing any scoring logic in the browser.
 
+**Dependency Intelligence (`POST /api/dependencies`) is integrated as a separate declarative section.** `ApiClient.dependencies()` validates responses with the strict runtime guard `isDependencyIntelligenceDTO`, and `DependencySection` renders bounded manifest evidence with loading/success/empty/error states, Persian/English translations, RTL/LTR isolation, responsive theme-token styling, and accessible controls. Dependency data never enters scoring, comparison, history, or trends, and the dashboard does not resolve installed versions, vulnerabilities, license risk, freshness, build success, or dependency risk scores.
+
 ## Architecture
 
 ### Technology Stack
@@ -18,14 +20,21 @@ The RepoPulse dashboard is a professional, responsive GitHub Repository Intellig
 ```
 apps/web/src/
 ├── api/
-│   └── client.ts          # Type-safe API client with error handling
+│   ├── client.ts          # Type-safe API client with error handling
+│   └── validate.ts        # Runtime DTO validators (report/history/trends/…)
 ├── components/
 │   ├── Header.ts          # Logo, version, API status
 │   ├── Search.ts          # Repository input with validation
 │   ├── ScoreSummary.ts    # Overall score gauge + metrics
 │   ├── FactorCards.ts     # Five factor cards + bar chart
-│   ├── Recommendations.ts # Priority-sorted recommendations
+│   ├── RiskSection.ts     # Repository risk assessment (Phase 5.3)
+│   ├── CodeQualitySection.ts # Code-quality observations (Phase 5.3)
+│   ├── Recommendations.ts # Backend-ordered recommendations + optional metadata
 │   ├── Limitations.ts     # Disclaimer + limitations list
+│   ├── ComparisonSection.ts # 2–5 repository comparison (Phase 4)
+│   ├── HistorySection.ts  # Stored score history + line chart (Phase 4)
+│   ├── TrendsSection.ts   # Derived historical trends (Phase 5.3)
+│   ├── DependencySection.ts # Declarative dependency manifest evidence (Phase 5.6.1)
 │   └── Dashboard.ts       # Main composition + state machine
 ├── charts/
 │   └── index.ts           # SVG chart generators
@@ -34,7 +43,8 @@ apps/web/src/
 ├── state/
 │   └── dashboard.ts       # DashboardController state machine
 ├── utils/
-│   └── helpers.ts         # Formatters, validators, color helpers
+│   ├── helpers.ts         # Formatters, validators, color helpers
+│   └── comparison.ts      # History summarisation helpers
 ├── dev.ts                 # Dev server with API proxy
 ├── main.ts                # Entry point
 └── score-view.ts          # Phase 2 presentation model (preserved)
@@ -44,12 +54,32 @@ apps/web/src/
 ```
 User Input (owner/repository)
     → DashboardController.search()
-    → ApiClient.score()
-    → POST /api/score (via same-origin proxy)
-    → RepositoryIntelligenceReportDTO
+    → ApiClient.score()  ─┐ (primary)
+    → ApiClient.trends() ─┘ (additive; failure does not break the report)
+    → POST /api/score + GET /api/trends/:owner/:repo
+    → RepositoryIntelligenceReportDTO + RepositoryTrendsDTO | null
     → DashboardController.setState("success")
-    → Dashboard.render() → ScoreSummary + FactorCards + Recommendations + Limitations
+    → Dashboard.render() → ScoreSummary + FactorCards + RiskSection +
+       CodeQualitySection + Recommendations + Limitations (+ TrendsSection when available)
 ```
+
+Trends are fetched in parallel with the score request. A missing or failing
+`/api/trends` response is swallowed: the main report still renders and the
+trends section is simply omitted, so a history/trends outage never breaks the
+dashboard.
+
+Dependency Intelligence uses its own form and request lifecycle:
+```
+User Input (owner/repository or GitHub URL)
+    → DependencySection local input validation
+    → ApiClient.dependencies(repository)
+    → POST /api/dependencies
+    → isDependencyIntelligenceDTO strict runtime validation
+    → DependencySection render (loading/success/empty/error)
+    → dependencyResultHtml() declarative evidence only
+```
+This flow is independent of the main score search and never alters the report,
+comparison, or history/trends state.
 
 ## Key Features
 
@@ -80,11 +110,45 @@ User Input (owner/repository)
 - Insufficient coverage/evidence states explicitly handled
 
 ### 5. Recommendations with Priority
+- Backend order preserved (the browser never re-sorts or invents recommendations)
 - Color-coded priority badges (critical/high/medium/low/informational)
+- Optional additive fields rendered when present: `severity`, `priorityRank` (`#n`), and `evidenceIds`
 - Expandable reason and evidence details
-- Sorted by priority rank
 
-### 6. Comprehensive Error States
+### 6. Repository Risk Assessment (Phase 5.3)
+- Renders the backend `RepositoryRiskAssessmentDTO` exactly as provided
+- Displays risk title, backend severity level (low/moderate/high/unknown), category,
+  data availability, confidence, rationale, and evidence
+- Severity is conveyed with both a colored badge and a textual label, so meaning
+  does not depend on color alone
+- `inferred` risks are explicitly badged as inferred
+- Empty risk arrays render an explicit “no risks identified” state; a missing
+  assessment renders an explicit unavailable state (never an implicit “safe”)
+
+### 7. Code Quality Observations (Phase 5.3)
+- Renders `CodeQualityObservationsDTO` grouped into structure, tooling, and
+  maintainability observations, plus a language summary
+- Each observation shows its status (present/missing/partial/unavailable/
+  informational/not applicable) and explanatory text
+- Missing observations are shown as unavailable; they are never interpreted as
+  proof of good code quality
+- Limitations returned by the backend are shown in an expandable panel
+
+### 8. Historical Trends Visualization (Phase 5.3)
+- Renders `RepositoryTrendsDTO` from `GET /api/trends/:owner/:repo`
+- Overall direction is shown as a textual badge (improving / declining /
+  stable / insufficient data) with previous/latest values and delta/percent
+  change only when the API provides them
+- Per-factor trends are rendered per factor; unavailable factors are marked
+- Data-sufficiency details and API warnings are surfaced
+- Model-version incompatibility produces an explicit warning and
+  `insufficient_data` rather than a numeric comparison
+- Risk and code-quality trend sections always render as
+  `unavailable_from_stored_history` with the backend reason
+- `insufficient_data` is never rendered as stable or as zero change; the browser
+  plots only the values returned by the API and never interpolates missing points
+
+### 9. Comprehensive Error States
 - Initial empty state
 - Loading/analyzing state
 - Invalid repository error
@@ -93,7 +157,7 @@ User Input (owner/repository)
 - Server error
 - Insufficient coverage/evidence states
 
-### 7. API Integration Safety
+### 10. API Integration Safety
 - Same-origin proxy prevents CORS issues
 - `GITHUB_TOKEN` never exposed to browser
 - Runtime validation of report/snapshot/health payloads before rendering
@@ -101,6 +165,53 @@ User Input (owner/repository)
 - Request timeout and abort handling
 - Controller-level duplicate submission prevention
 - Real `/health` indicator with periodic refresh and cleanup
+- Runtime validation of the trends payload (`isRepositoryTrendsDTO`) before rendering
+- Trends are fetched independently and never block the primary report; a
+  rejected/errored trends call leaves `trends: null` and the report intact
+- Repository switching replaces the full state, so a previous repository's
+  report/trends cannot leak into the next result
+- A monotonic request generation guards every search: responses from a
+  superseded (older) repository selection are discarded, so out-of-order
+  score/trends responses cannot overwrite the current selection
+- All server-provided text is HTML-escaped before insertion; attribute values
+  (including class/data attributes) are escaped as well
+- Repository links are validated with `safeHttpUrl`; only absolute `http:`/
+  `https:` URLs become `href`s, so `javascript:`/`data:` values render as text
+- Search input is disabled while a request is in flight, which prevents
+  concurrent submissions from the UI (the controller remains safe regardless)
+
+### 11. Output Escaping and Transport Safety (Phase 5.3.1)
+- `escapeHtml` encodes `& < > " '` and is applied to all dynamic text and
+  attribute interpolations in the risk, code-quality, trends, recommendation,
+  and dependency builders.
+- `safeHttpUrl` rejects non-navigable schemes before a URL is placed in an
+  `href`; unsafe URLs fall back to plain text.
+- Regression tests parse rendered output with Bun's `HTMLRewriter` (no browser
+  DOM) and assert that hostile input never produces `<script>`/`<iframe>`
+  elements, inline `on*` handlers, or `javascript:`/`data:` URLs.
+- DOM layout, real keyboard focus traversal, and visual wrapping still require
+  a real browser and are not covered by the offline suite.
+
+### 12. Declarative Dependency Intelligence (Phase 5.6.1)
+- Dedicated `DependencySection` with an accessible labeled input, submit
+  button, `role="status"` live loading region, `role="alert"` error region,
+  `aria-busy`/`aria-invalid` state, and native `<details>` manifest panels.
+- `ApiClient.dependencies(repository)` sends `POST /api/dependencies`; the
+  runtime validator enforces the shared contract bounds and cross-field
+  inventory/ecosystem/summary/declaration consistency before rendering.
+- Displays repository identity (safe HTTP link or plain text), generated time,
+  inventory status and counts (`N/A` for null unavailable counts, never
+  fabricated zero), tree truncation reason, lower-bound notice, ecosystems,
+  summary counts, manifests with format/blob SHA/size/status/reason,
+  declarations (name, localized group, raw declared constraint), diagnostics,
+  warnings, and limitations.
+- Explicit missing/unavailable empty states explain that missing evidence is
+  not proof that dependencies are absent.
+- Locale updates re-render labels/results in place without clearing the input,
+  and `dispose()` aborts outstanding requests; the section loads independently
+  and never modifies scoring or history state.
+- Styling uses existing theme tokens only, responsive single-column grids on
+  mobile, scrollable declaration tables, and logical RTL/LTR alignment.
 
 ## Running the Dashboard
 
@@ -115,12 +226,30 @@ bun run dev:web
 
 The dashboard will be available at `http://localhost:3000` (or `WEB_PORT`).
 
+### Bind and exposure safety
+
+- The API binds to `localhost` by default. `REPOPULSE_HOST` can bind it to a
+  network interface; a hostname used by clients must also be listed in
+  `REPOPULSE_ALLOWED_HOSTS`.
+- The Host allowlist (loopback names plus configured names) prevents
+  DNS-rebinding-style requests from being trusted. It is **not authentication**
+  and **not a network access-control mechanism**.
+- Binding to `0.0.0.0`, `::`, or a public interface exposes the API without
+  authentication unless external network controls are configured.
+- The development proxy is loopback-only and intentionally ignores
+  `REPOPULSE_ALLOWED_HOSTS`; it must remain local-only unless its exposure model
+  is explicitly reviewed.
+- `NODE_ENV=production` is recommended for non-local operation but does not
+  replace authentication or network restrictions. Do not claim public safety.
+
 ### Production Build
 The current architecture uses in-memory transpilation. For production:
 1. Build TypeScript entrypoints with `Bun.build`
 2. Serve static files from a CDN or static host
 3. Configure API base URL via `API_BASE_URL` environment variable
-4. Ensure CORS headers allow the production origin
+4. Serve the dashboard and API from the same origin. RepoPulse adds no
+   `Access-Control-Allow-*` headers and does not enable permissive CORS, so a
+   cross-origin browser deployment is not supported by default.
 
 ### Environment Variables
 | Variable | Default | Description |
@@ -128,14 +257,28 @@ The current architecture uses in-memory transpilation. For production:
 | `WEB_PORT` | `3000` | Web dev server port |
 | `API_BASE_URL` | `http://localhost:8787` | API server for proxy |
 | `API_PROXY_TIMEOUT_MS` | `15000` | Bounded upstream proxy timeout |
+| `PORT` | `8787` | API server port |
+| `REPOPULSE_HOST` | `localhost` | API bind hostname; non-loopback values expose the API |
+| `REPOPULSE_ALLOWED_HOSTS` | (empty) | Extra API Host names; not authentication |
 
 ## Security Boundaries
 
 - Browser code imports only `@repopulse/shared` (DTOs, constants)
 - No import of `@repopulse/scoring`, `@repopulse/github`, or `@repopulse/server`
 - No `GITHUB_TOKEN` or server-side secrets in browser bundle
-- API proxy validates and forwards requests without modification
+- API proxy validates and forwards requests without modification, except that
+  it strips cookies and authorization headers and never forwards credentials
+- The dev proxy validates the `Host` header before URL parsing, Origin
+  comparison, static handling, or proxying, and accepts only loopback hostnames
+- HTML documents served by the development server receive a
+  `Content-Security-Policy-Report-Only` baseline. It reports violations but
+  does not block resources; `style-src 'unsafe-inline'` is intentional until
+  inline styles are refactored. CSP enforcement and production header delivery
+  are out of scope for this phase.
 - All scoring logic remains server-side
+- Dependency Intelligence responses are runtime-validated and rendered only as
+  declarative evidence; no raw manifest blobs, credentials, or dependency risk
+  derivations are accepted or displayed
 
 ## Accessibility
 
@@ -157,12 +300,32 @@ The current architecture uses in-memory transpilation. For production:
 Offline deterministic tests in `tests/web-*.test.ts` and
 `apps/web/src/components/__tests__/`:
 - Runtime validation of report/snapshot/health payloads
+- Runtime validation of the trends payload (`isRepositoryTrendsDTO`), including
+  malformed and incompatible-section rejection
 - Network, timeout, invalid-response and server-failure mapping
 - Proxy success, unavailable, timeout, invalid-response and unknown-route paths
 - Health indicator states and de-duplication
 - Controller concurrency and query preservation
+- **Phase 5.3:** risk section populated/empty/unavailable, code-quality
+  populated/unavailable, recommendations with and without optional metadata and
+  order preservation, improving/declining/stable/insufficient-data trends,
+  model-version incompatibility warning, risk/code-quality historical
+  unavailability, trends failure without breaking the report, repository
+  switching / stale-data protection, and RTL/LTR localized labels
+- **Phase 5.6.1:** `tests/web-dependencies.test.ts` covers strict
+  `isDependencyIntelligenceDTO` acceptance/rejection and bounds/cross-field
+  invariants, `ApiClient.dependencies()` request/error/validation behavior,
+  pure `dependencyResultHtml` mixed/missing/unavailable/localization/XSS
+  rendering, and stub-DOM `DependencySection` loading/success/locale-preserving
+  updates/input validation/server and thrown errors/empty states/disposal, plus
+  source/CSS integration guards
 - Input validation (owner/repo, GitHub URL, edge cases)
 - Number/date formatting, priority colors, presentation tones, translations
+
+The intelligence and dependency components expose pure HTML-builder functions
+(`riskSectionHtml`, `codeQualitySectionHtml`, `trendsSectionHtml`,
+`recommendationsHtml`, `dependencyResultHtml`) so rendering can be asserted
+offline without a DOM, in line with the existing chart/util testing convention.
 
 Run with: `bun test`
 
@@ -172,18 +335,29 @@ browser.
 
 ## Known Limitations
 
-1. **No historical storage** — single snapshot per request
-2. **No comparison view** — single repository at a time
-3. **No authentication** — public repositories only
-4. **Development proxy only** — production requires static build + CORS config
-5. **No service worker/PWA** — offline mode deferred to Phase 6
-6. **Persian numerals in dates** — may vary by browser locale support
+1. **Risk and code-quality trends are unavailable from stored history** — the
+   current history schema does not persist risk or code-quality observations, so
+   those trend sections always render an explicit unavailable state.
+2. **Trend visualization is textual + minimal** — only previous/latest points
+   returned by the trends API are plotted; the browser never interpolates or
+   fabricates intermediate history points.
+3. **No authentication** — public repositories only.
+4. **Development proxy only** — production requires a static build and a
+   same-origin deployment; no permissive CORS is provided.
+5. **No service worker/PWA** — offline mode deferred to a later phase.
+6. **Persian numerals in dates** — may vary by browser locale support.
+7. **Insights are evidence-based indicators** — they are not definitive
+   judgments of code quality, security, test success, or runtime behavior.
+8. **Dependency Intelligence is declarative evidence only** — the dashboard's
+   `DependencySection` reads bounded manifest declarations from
+   `POST /api/dependencies`; it does not resolve installed versions, scan
+   vulnerabilities, evaluate license/freshness risk, judge build success, or
+   derive dependency scores. Missing/unavailable evidence is explicitly not
+   proof that dependencies are absent, and dependency results are not persisted
+   in history/trends.
 
-## Future Enhancements (Phase 4+)
+## Future Enhancements
 
-- Repository comparison view
-- Historical score trends with SQLite storage
 - Search autocomplete with GitHub API
-- Dark/light theme toggle
 - Export to PDF/image
 - Webhook notifications

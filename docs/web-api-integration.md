@@ -1,7 +1,8 @@
 # Web / API Integration
 
 This document describes how the RepoPulse dashboard (`apps/web`) talks to the
-RepoPulse API (`apps/server`). It reflects the Phase 3.2 implementation.
+RepoPulse API (`apps/server`). It reflects the current implementation through
+Phase 5.6.1.
 
 ## Architecture
 
@@ -11,18 +12,23 @@ Browser (http://localhost:3000)
   │  GET  /health
   │  POST /api/analyze
   │  POST /api/score
+  │  POST /api/compare
+  │  GET  /api/history/:owner/:repo
+  │  GET  /api/trends/:owner/:repo
+  │  POST /api/dependencies
   ▼
 Web dev server — apps/web/src/dev.ts
   │  same-origin proxy for /api/* and /health
   ▼
 RepoPulse API — apps/server/src/app.ts
   │
-  └─ GitHub ingestion + deterministic scoring (server-side only)
+  └─ GitHub ingestion + deterministic scoring + dependency evidence (server-side only)
 ```
 
 The browser never talks to GitHub directly and never imports scoring, GitHub,
-or server packages. The dashboard receives a `RepositoryIntelligenceReportDTO`
-and only presents it.
+or server packages. The dashboard receives validated DTOs and presents them:
+`RepositoryIntelligenceReportDTO` for health scoring and
+`DependencyIntelligenceDTO` for the separate declarative dependency section.
 
 ## API client responsibilities
 
@@ -36,6 +42,12 @@ The client lives in `apps/web/src/api/client.ts`, with runtime validators in
   payloads that do not match the documented DTO contract.
 - Validates nested report structures: repository identity, factors, evidence,
   recommendations, strengths/weaknesses, limitations, and scoring metadata.
+- Validates dependency responses with `isDependencyIntelligenceDTO`, enforcing
+  schema/bounds, inventory/truncation/null invariants, manifest/declaration
+  consistency, ecosystem summaries, and summary counts before rendering.
+- Provides `ApiClient.dependencies(repository)` for `POST /api/dependencies`;
+  dependency results are rendered only in `DependencySection` and never mutate
+  scoring, comparison, or history/trends state.
 - Distinguishes transport failures (`network_error`), timeouts (`timeout`),
   HTTP errors (`http_*` or a structured server code), and invalid payloads
   (`invalid_response`, `empty_response`).
@@ -43,7 +55,8 @@ The client lives in `apps/web/src/api/client.ts`, with runtime validators in
   HTML error page.
 
 The validators check the contract only. They do not re-implement scoring
-weights, thresholds, coverage, confidence, or label derivation.
+weights, thresholds, coverage, confidence, or label derivation, and they do not
+derive dependency versions, vulnerabilities, or dependency risk scores.
 
 ## Endpoints
 
@@ -54,8 +67,8 @@ Returns server metadata used by the dashboard connectivity indicator.
 ```json
 {
   "name": "RepoPulse",
-  "version": "0.5.0",
-  "phase": 4,
+  "version": "0.6.0",
+  "phase": 5,
   "status": "ok"
 }
 ```
@@ -146,6 +159,33 @@ Records are returned chronological (oldest first). `null` scores are never
 stored as zero; they are returned as `null` with `scoreLabel: "insufficient"`.
 
 Request bodies are limited to 16 KiB by the API server.
+
+### `POST /api/dependencies`
+
+Returns bounded declarative dependency-manifest evidence for supported manifests
+(`package.json`, `composer.json`, `go.mod`, `requirements.txt`). The dashboard
+consumes this endpoint in its dedicated `DependencySection` through
+`ApiClient.dependencies()` and renders the validated evidence only in that
+section. See [dependency-intelligence.md](dependency-intelligence.md) for the
+full contract, limits, and security boundaries.
+
+Request:
+
+```json
+{ "repository": "octocat/Hello-World" }
+```
+
+Uses the same validation, 16 KiB body limit, POST-only behavior, and safe error
+mapping as `/api/analyze` and `/api/score`. Success is `200` with a
+`DependencyIntelligenceDTO` (`schemaVersion: "1.0"`, `generatedAt`,
+`repository`, `inventory`, `manifests`, `summary`, `warnings`, `limitations`).
+
+It fetches repository metadata, the recursive tree, and selected supported
+manifest Git blobs; repository/tree failures propagate to the standard error
+envelope, while per-manifest blob/parse outcomes are recorded in the DTO.
+It does not affect snapshots, scoring, comparison, history, or trends and
+performs no history persistence. Missing or unavailable inventory states render
+as explicit non-absence empty states with null counts shown as `N/A`, not zero.
 
 ## Error handling
 
@@ -240,7 +280,7 @@ Open `http://localhost:3000`.
 | `WEB_PORT` | Web dev server | `3000` | Dashboard listener port |
 | `API_BASE_URL` | Web dev server | `http://localhost:8787` | Upstream API origin |
 | `API_PROXY_TIMEOUT_MS` | Web dev server | `15000` | Proxy upstream timeout (`100`–`120000`) |
-| `GITHUB_TOKEN` | API server only | empty | Server-side GitHub token; never sent to the browser |
+| `GITHUB_TOKEN` | API server and CLI | empty | Trusted server-side GitHub token; never sent to or bundled in the browser |
 
 Additional server/scoring variables are documented in `.env.example` and
 `docs/scoring-model.md`.
@@ -258,3 +298,8 @@ Additional server/scoring variables are documented in `.env.example` and
 - DOM-level browser tests are not part of the offline suite. Layout, RTL,
   keyboard, touch, and viewport claims require a real browser; Termux screen
   capture and UI automation were unavailable during Phase 4 verification.
+  Dependency section behavior is covered by offline validator/client/HTML and
+  stub-DOM state tests, not real-browser interaction tests.
+- Dependency Intelligence in the dashboard is bounded declarative manifest
+  evidence only; it is not a dependency vulnerability, license, freshness,
+  build-success, or risk assessment and is not persisted in history/trends.

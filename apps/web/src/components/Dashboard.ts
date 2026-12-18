@@ -1,11 +1,12 @@
 /**
  * Main dashboard component — composes all sections.
  *
- * The search control is created once and updated in place. Results and the
- * header are the only regions re-rendered as state changes.
+ * The search control and header are created once and updated in place.
+ * Changing language or theme re-renders localized text from the current
+ * dashboard state without clearing repository results or form inputs.
  */
 
-import { Header } from "./Header";
+import { Header, type HeaderElement } from "./Header";
 import { Search, type SearchElement } from "./Search";
 import { ScoreSummary } from "./ScoreSummary";
 import { FactorCards } from "./FactorCards";
@@ -13,28 +14,43 @@ import { Recommendations } from "./Recommendations";
 import { Limitations } from "./Limitations";
 import { ComparisonSection } from "./ComparisonSection";
 import { HistorySection } from "./HistorySection";
-import { getTranslations } from "../i18n/translations";
+import { DependencySection, type DependencySectionElement } from "./DependencySection";
+import { RiskSection } from "./RiskSection";
+import { CodeQualitySection } from "./CodeQualitySection";
+import { TrendsSection } from "./TrendsSection";
+import { getTranslations, type Translations } from "../i18n/translations";
+import type { Locale, Preferences, Theme } from "../preferences";
 import { DashboardController, type DashboardState } from "../state/dashboard";
 import { HealthMonitor, type ApiHealthStatus } from "../state/health";
+import { escapeHtml } from "../utils/helpers";
 
 export interface DashboardProps {
-  locale?: "fa" | "en";
+  locale?: Locale;
+  theme?: Theme;
+  onPreferencesChange?: (preferences: Preferences) => void;
 }
 
 export interface DashboardElement extends HTMLElement {
   dispose(): void;
 }
 
-export function Dashboard({ locale = "fa" }: DashboardProps): DashboardElement {
-  const t = getTranslations(locale);
+export function Dashboard({
+  locale = "fa",
+  theme = "dark",
+  onPreferencesChange,
+}: DashboardProps = {}): DashboardElement {
+  let currentLocale: Locale = locale;
+  let currentTheme: Theme = theme;
+  let t: Translations = getTranslations(currentLocale);
   let controller: DashboardController;
   let currentState: DashboardState = { status: "initial" };
   let apiStatus: ApiHealthStatus = "checking";
 
   const main = document.createElement("main") as DashboardElement;
   main.className = "dashboard";
-  main.dir = locale === "fa" ? "rtl" : "ltr";
-  main.lang = locale;
+  main.dir = currentLocale === "fa" ? "rtl" : "ltr";
+  main.lang = currentLocale;
+  main.dataset.theme = currentTheme;
 
   const headerHost = document.createElement("div");
   headerHost.className = "header-host";
@@ -46,7 +62,7 @@ export function Dashboard({ locale = "fa" }: DashboardProps): DashboardElement {
     onSearch: (repository) => {
       void controller.search(repository);
     },
-    locale,
+    locale: currentLocale,
   });
   content.appendChild(search);
 
@@ -54,15 +70,33 @@ export function Dashboard({ locale = "fa" }: DashboardProps): DashboardElement {
   results.className = "dashboard-results";
   content.appendChild(results);
 
-  const comparison = ComparisonSection({ locale });
+  const comparison = ComparisonSection({ locale: currentLocale });
   content.appendChild(comparison);
 
-  const history = HistorySection({ locale });
+  const history = HistorySection({ locale: currentLocale });
   content.appendChild(history);
+
+  const dependencies: DependencySectionElement = DependencySection({
+    locale: currentLocale,
+  });
+  content.appendChild(dependencies);
 
   const footer = document.createElement("footer");
   footer.className = "dashboard-footer";
-  footer.innerHTML = `<p>${t.footer.disclaimer}</p>`;
+  footer.innerHTML = `<p>${escapeHtml(t.footer.disclaimer)}</p>`;
+
+  const header: HeaderElement = Header({
+    apiStatus,
+    locale: currentLocale,
+    theme: currentTheme,
+    onLocaleChange: (nextLocale) => {
+      updatePreferences({ locale: nextLocale, theme: currentTheme });
+    },
+    onThemeChange: (nextTheme) => {
+      updatePreferences({ locale: currentLocale, theme: nextTheme });
+    },
+  });
+  headerHost.appendChild(header);
 
   main.appendChild(headerHost);
   main.appendChild(content);
@@ -83,8 +117,38 @@ export function Dashboard({ locale = "fa" }: DashboardProps): DashboardElement {
     },
   });
 
+  function updatePreferences(next: Preferences): void {
+    if (next.locale === currentLocale && next.theme === currentTheme) return;
+    const localeChanged = next.locale !== currentLocale;
+    currentLocale = next.locale;
+    currentTheme = next.theme;
+    t = getTranslations(currentLocale);
+
+    main.dir = currentLocale === "fa" ? "rtl" : "ltr";
+    main.lang = currentLocale;
+    main.dataset.theme = currentTheme;
+
+    header.update({
+      apiStatus,
+      locale: currentLocale,
+      theme: currentTheme,
+    });
+
+    if (localeChanged) {
+      search.update({ locale: currentLocale });
+      comparison.setLocale(currentLocale);
+      history.setLocale(currentLocale);
+      dependencies.setLocale(currentLocale);
+      footer.innerHTML = `<p>${escapeHtml(t.footer.disclaimer)}</p>`;
+      syncSearch();
+      renderResults();
+    }
+
+    onPreferencesChange?.({ locale: currentLocale, theme: currentTheme });
+  }
+
   function renderHeader(): void {
-    headerHost.replaceChildren(Header({ apiStatus, locale }));
+    header.update({ apiStatus, locale: currentLocale, theme: currentTheme });
   }
 
   function errorMessage(state: Extract<DashboardState, { status: "error" }>): string {
@@ -138,18 +202,23 @@ export function Dashboard({ locale = "fa" }: DashboardProps): DashboardElement {
     if (currentState.status === "loading") {
       const loading = document.createElement("div");
       loading.className = "loading-state";
-      loading.innerHTML = `<div class="spinner-large"></div><p>${t.states.loading}</p>`;
+      loading.innerHTML = `<div class="spinner-large"></div><p>${escapeHtml(t.states.loading)}</p>`;
       results.appendChild(loading);
       return;
     }
 
     if (currentState.status === "success") {
-      results.appendChild(ScoreSummary({ report: currentState.report, locale }));
-      results.appendChild(FactorCards({ factors: currentState.report.factors, locale }));
+      results.appendChild(ScoreSummary({ report: currentState.report, locale: currentLocale }));
+      results.appendChild(FactorCards({ factors: currentState.report.factors, locale: currentLocale }));
+      results.appendChild(RiskSection({ risks: currentState.report.risks, locale: currentLocale }));
+      results.appendChild(CodeQualitySection({ codeQuality: currentState.report.codeQuality, locale: currentLocale }));
       results.appendChild(
-        Recommendations({ recommendations: currentState.report.recommendations, locale }),
+        Recommendations({ recommendations: currentState.report.recommendations, locale: currentLocale }),
       );
-      results.appendChild(Limitations({ report: currentState.report, locale }));
+      results.appendChild(Limitations({ report: currentState.report, locale: currentLocale }));
+      if (currentState.trends) {
+        results.appendChild(TrendsSection({ trends: currentState.trends, locale: currentLocale }));
+      }
       return;
     }
 
@@ -165,7 +234,7 @@ export function Dashboard({ locale = "fa" }: DashboardProps): DashboardElement {
       if (heading) heading.textContent = errorMessage(currentState);
       const retry = errorState.querySelector<HTMLButtonElement>("button");
       if (retry) {
-        retry.textContent = locale === "fa" ? "تلاش مجدد" : "Retry";
+        retry.textContent = t.states.retry;
         retry.addEventListener("click", () => controller.retry());
       }
       results.appendChild(errorState);
@@ -174,7 +243,7 @@ export function Dashboard({ locale = "fa" }: DashboardProps): DashboardElement {
 
     const initial = document.createElement("div");
     initial.className = "initial-state";
-    initial.innerHTML = `<p>${t.states.initial}</p>`;
+    initial.innerHTML = `<p>${escapeHtml(t.states.initial)}</p>`;
     results.appendChild(initial);
   }
 
@@ -183,6 +252,7 @@ export function Dashboard({ locale = "fa" }: DashboardProps): DashboardElement {
     controller.dispose();
     comparison.dispose();
     history.dispose();
+    dependencies.dispose();
   };
 
   renderHeader();

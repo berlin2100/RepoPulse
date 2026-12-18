@@ -76,6 +76,26 @@ describe("ApiClient runtime response validation", () => {
     expect(response.error?.code).toBe("invalid_response");
   });
 
+  test("rejects a report with a malformed nested risks payload", async () => {
+    const { baseUrl } = serve(() =>
+      json({ ...validReport(), risks: "not-an-object" }),
+    );
+    const response = await new ApiClient({ baseUrl }).score("a/b");
+
+    expect(response.data).toBeNull();
+    expect(response.error?.code).toBe("invalid_response");
+  });
+
+  test("rejects a report with a malformed nested codeQuality payload", async () => {
+    const { baseUrl } = serve(() =>
+      json({ ...validReport(), codeQuality: { summary: 1 } }),
+    );
+    const response = await new ApiClient({ baseUrl }).score("a/b");
+
+    expect(response.data).toBeNull();
+    expect(response.error?.code).toBe("invalid_response");
+  });
+
   test("rejects invalid JSON", async () => {
     const { baseUrl } = serve(
       () =>

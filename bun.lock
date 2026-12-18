@@ -11,7 +11,7 @@
     },
     "apps/cli": {
       "name": "@repopulse/cli",
-      "version": "0.4.1",
+      "version": "0.6.0",
       "bin": {
         "repopulse": "./src/index.ts",
       },
@@ -25,9 +25,10 @@
     },
     "apps/server": {
       "name": "@repopulse/server",
-      "version": "0.4.1",
+      "version": "0.6.0",
       "dependencies": {
         "@repopulse/comparison": "workspace:*",
+        "@repopulse/dependencies": "workspace:*",
         "@repopulse/github": "workspace:*",
         "@repopulse/history": "workspace:*",
         "@repopulse/scoring": "workspace:*",
@@ -36,14 +37,14 @@
     },
     "apps/web": {
       "name": "@repopulse/web",
-      "version": "0.4.1",
+      "version": "0.6.0",
       "dependencies": {
         "@repopulse/shared": "workspace:*",
       },
     },
     "packages/comparison": {
       "name": "@repopulse/comparison",
-      "version": "0.4.1",
+      "version": "0.6.0",
       "dependencies": {
         "@repopulse/github": "workspace:*",
         "@repopulse/shared": "workspace:*",
@@ -51,28 +52,36 @@
     },
     "packages/core": {
       "name": "@repopulse/core",
-      "version": "0.4.1",
+      "version": "0.6.0",
       "dependencies": {
+        "@repopulse/shared": "workspace:*",
+      },
+    },
+    "packages/dependencies": {
+      "name": "@repopulse/dependencies",
+      "version": "0.6.0",
+      "dependencies": {
+        "@repopulse/github": "workspace:*",
         "@repopulse/shared": "workspace:*",
       },
     },
     "packages/github": {
       "name": "@repopulse/github",
-      "version": "0.4.1",
+      "version": "0.6.0",
       "dependencies": {
         "@repopulse/shared": "workspace:*",
       },
     },
     "packages/history": {
       "name": "@repopulse/history",
-      "version": "0.4.1",
+      "version": "0.6.0",
       "dependencies": {
         "@repopulse/shared": "workspace:*",
       },
     },
     "packages/scoring": {
       "name": "@repopulse/scoring",
-      "version": "0.4.1",
+      "version": "0.6.0",
       "dependencies": {
         "@repopulse/core": "workspace:*",
         "@repopulse/shared": "workspace:*",
@@ -80,7 +89,7 @@
     },
     "packages/shared": {
       "name": "@repopulse/shared",
-      "version": "0.4.1",
+      "version": "0.6.0",
     },
   },
   "packages": {
@@ -89,6 +98,8 @@
     "@repopulse/comparison": ["@repopulse/comparison@workspace:packages/comparison"],
 
     "@repopulse/core": ["@repopulse/core@workspace:packages/core"],
+
+    "@repopulse/dependencies": ["@repopulse/dependencies@workspace:packages/dependencies"],
 
     "@repopulse/github": ["@repopulse/github@workspace:packages/github"],
 

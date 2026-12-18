@@ -8,7 +8,8 @@
 import type { RepositoryHistoryResponseDTO } from "@repopulse/shared";
 import { ApiClient, createApiClient } from "../api/client";
 import { createHistoryLineChart } from "../charts";
-import { getTranslations } from "../i18n/translations";
+import { formatScoreLabel, getTranslations } from "../i18n/translations";
+import type { Locale } from "../preferences";
 import { escapeHtml, formatDate, formatNumber, validateRepositoryInput } from "../utils/helpers";
 import {
   formatScoreDelta,
@@ -17,18 +18,26 @@ import {
 } from "../utils/comparison";
 
 export interface HistorySectionProps {
-  locale?: "fa" | "en";
+  locale?: Locale;
   apiClient?: ApiClient;
 }
 
 export interface HistorySectionElement extends HTMLElement {
   dispose(): void;
+  setLocale(locale: Locale): void;
 }
+
+type HistoryErrorState =
+  | { kind: "invalid" }
+  | { kind: "server"; code: string; fallback: string }
+  | { kind: "invalidResponse" }
+  | null;
 
 export function HistorySection(
   { locale = "fa", apiClient }: HistorySectionProps = {},
 ): HistorySectionElement {
-  const t = getTranslations(locale);
+  let currentLocale: Locale = locale;
+  let t = getTranslations(currentLocale);
   const client = apiClient ?? createApiClient();
 
   const section = document.createElement("section") as HistorySectionElement;
@@ -54,11 +63,13 @@ export function HistorySection(
       </div>
       <button type="submit" class="search-button history-submit">${escapeHtml(t.history.load)}</button>
     </form>
-    <p class="search-error history-error" role="alert" hidden></p>
+    <p class="search-error history-error" role="alert" dir="auto" hidden></p>
     <div class="history-status" role="status" aria-live="polite"></div>
     <div class="history-results"></div>
   `;
 
+  const headingTitle = section.querySelector<HTMLElement>("#history-title");
+  const headingSubtitle = section.querySelector<HTMLElement>(".section-subtitle");
   const form = section.querySelector<HTMLFormElement>("form");
   const input = section.querySelector<HTMLInputElement>(".history-input");
   const submitButton = section.querySelector<HTMLButtonElement>(".history-submit");
@@ -67,12 +78,41 @@ export function HistorySection(
   const results = section.querySelector<HTMLElement>(".history-results");
 
   let loading = false;
+  let errorState: HistoryErrorState = null;
+  let lastResponse: RepositoryHistoryResponseDTO | null = null;
 
-  function setError(message: string): void {
-    if (error === null) return;
-    error.hidden = message === "";
-    error.textContent = message;
-    if (message !== "") input?.setAttribute("aria-invalid", "true");
+  function resolveErrorMessage(state: Exclude<HistoryErrorState, null>): string {
+    switch (state.kind) {
+      case "invalid":
+        return t.history.invalid;
+      case "server":
+        return messageForError(state.code, state.fallback);
+      case "invalidResponse":
+        return t.states.error.invalidResponse;
+    }
+  }
+
+  function setErrorState(
+    state: HistoryErrorState,
+    focus: boolean,
+  ): void {
+    errorState = state;
+    if (state === null) {
+      if (error !== null) {
+        error.hidden = true;
+        error.textContent = "";
+      }
+      input?.removeAttribute("aria-invalid");
+      return;
+    }
+    if (error !== null) {
+      error.hidden = false;
+      error.textContent = resolveErrorMessage(state);
+    }
+    if (input !== null) {
+      input.setAttribute("aria-invalid", "true");
+      if (focus) input.focus();
+    }
   }
 
   function setLoading(value: boolean): void {
@@ -105,10 +145,11 @@ export function HistorySection(
   function recordScore(record: { overallScore: number | null; scoreLabel: string }): string {
     return record.overallScore === null
       ? escapeHtml(t.history.insufficient)
-      : `${formatNumber(record.overallScore)} <small>/ 100</small> — ${escapeHtml(record.scoreLabel)}`;
+      : `<span class="bidi-isolate" dir="ltr">${formatNumber(record.overallScore)} <small>/ 100</small></span> — <bdi class="bidi-isolate" dir="auto">${escapeHtml(formatScoreLabel(record.scoreLabel, t))}</bdi>`;
   }
 
   function render(response: RepositoryHistoryResponseDTO): void {
+    lastResponse = response;
     if (results === null) return;
 
     const summary = summarizeHistory(response.records);
@@ -122,7 +163,7 @@ export function HistorySection(
           ${
             warnings.length > 0
               ? `<ul class="comparison-warning-list">${warnings
-                  .map((warning) => `<li>${escapeHtml(warning)}</li>`)
+                  .map((warning) => `<li><span class="bidi-isolate" dir="auto">${escapeHtml(warning)}</span></li>`)
                   .join("")}</ul>`
               : ""
           }
@@ -145,18 +186,18 @@ export function HistorySection(
     const chart = createHistoryLineChart(
       historyPoints(response.records),
       720,
-      locale,
+      currentLocale,
     );
 
     const rows = response.records
       .map(
         (record) => `
           <tr>
-            <td dir="ltr">${escapeHtml(formatDate(record.capturedAt))}</td>
-            <td dir="ltr">${recordScore(record)}</td>
-            <td dir="ltr">${formatNumber(record.coverage)}%</td>
-            <td dir="ltr">${formatNumber(record.confidence)}%</td>
-            <td dir="ltr">${escapeHtml(record.scoringModelVersion)}</td>
+            <td dir="auto">${escapeHtml(formatDate(record.capturedAt, currentLocale))}</td>
+            <td dir="auto">${recordScore(record)}</td>
+            <td class="bidi-isolate" dir="ltr">${formatNumber(record.coverage)}%</td>
+            <td class="bidi-isolate" dir="ltr">${formatNumber(record.confidence)}%</td>
+            <td class="bidi-isolate" dir="ltr">${escapeHtml(record.scoringModelVersion)}</td>
           </tr>
         `,
       )
@@ -166,38 +207,38 @@ export function HistorySection(
       ${
         warnings.length > 0
           ? `<div class="history-warnings"><ul class="comparison-warning-list">${warnings
-              .map((warning) => `<li>${escapeHtml(warning)}</li>`)
+              .map((warning) => `<li><span class="bidi-isolate" dir="auto">${escapeHtml(warning)}</span></li>`)
               .join("")}</ul></div>`
           : ""
       }
       <div class="history-summary">
         <div class="history-card">
           <span class="history-card-label">${escapeHtml(t.history.current)}</span>
-          <span class="history-card-value" dir="ltr">${recordScore(current)}</span>
-          <span class="history-card-meta" dir="ltr">${escapeHtml(formatDate(current.capturedAt))}</span>
+          <span class="history-card-value bidi-isolate" dir="auto">${recordScore(current)}</span>
+          <span class="history-card-meta bidi-isolate" dir="auto">${escapeHtml(formatDate(current.capturedAt, currentLocale))}</span>
         </div>
         <div class="history-card">
           <span class="history-card-label">${escapeHtml(t.history.previous)}</span>
-          <span class="history-card-value" dir="ltr">${
+          <span class="history-card-value bidi-isolate" dir="auto">${
             previous === null ? "—" : recordScore(previous)
           }</span>
-          <span class="history-card-meta" dir="ltr">${
+          <span class="history-card-meta bidi-isolate" dir="auto">${
             previous === null
               ? escapeHtml(t.history.noPrevious)
-              : escapeHtml(formatDate(previous.capturedAt))
+              : escapeHtml(formatDate(previous.capturedAt, currentLocale))
           }</span>
         </div>
         <div class="history-card">
           <span class="history-card-label">${escapeHtml(t.history.change)}</span>
-          <span class="history-card-value ${changeClass}" dir="ltr">${deltaText}</span>
-          <span class="history-card-meta" dir="ltr">${escapeHtml(t.history.model)}: ${escapeHtml(current.scoringModelVersion)}</span>
+          <span class="history-card-value ${changeClass} bidi-isolate" dir="ltr">${deltaText}</span>
+          <span class="history-card-meta bidi-isolate" dir="auto">${escapeHtml(t.history.model)}: <bdi class="bidi-isolate" dir="ltr">${escapeHtml(current.scoringModelVersion)}</bdi></span>
         </div>
       </div>
       <div class="history-chart">
         <h3>${escapeHtml(t.history.chartTitle)}</h3>
         ${chart}
       </div>
-      <p class="history-total">${escapeHtml(t.history.total)}: ${response.total} · ${escapeHtml(t.history.records)}: ${response.records.length}</p>
+      <p class="history-total">${escapeHtml(t.history.total)}: <span class="bidi-isolate" dir="ltr">${response.total}</span> · ${escapeHtml(t.history.records)}: <span class="bidi-isolate" dir="ltr">${response.records.length}</span></p>
       <div class="history-table-wrapper">
         <table class="history-table">
           <thead>
@@ -217,15 +258,15 @@ export function HistorySection(
 
   async function submit(): Promise<void> {
     if (loading || input === null) return;
-    setError("");
+    setErrorState(null, false);
     const validation = validateRepositoryInput(input.value);
     if (!validation.valid || !validation.owner || !validation.name) {
-      setError(t.history.invalid);
-      input.focus();
+      setErrorState({ kind: "invalid" }, true);
       return;
     }
 
     setLoading(true);
+    lastResponse = null;
     if (status !== null) {
       status.innerHTML = `<div class="spinner"></div><span>${escapeHtml(t.history.loading)}</span>`;
     }
@@ -237,11 +278,18 @@ export function HistorySection(
     if (status !== null) status.replaceChildren();
 
     if (response.error !== null) {
-      setError(messageForError(response.error.code, response.error.message));
+      setErrorState(
+        {
+          kind: "server",
+          code: response.error.code,
+          fallback: response.error.message,
+        },
+        false,
+      );
       return;
     }
     if (response.data === null) {
-      setError(t.states.error.invalidResponse);
+      setErrorState({ kind: "invalidResponse" }, false);
       return;
     }
 
@@ -253,7 +301,27 @@ export function HistorySection(
     void submit();
   });
 
-  input?.addEventListener("input", () => setError(""));
+  input?.addEventListener("input", () => setErrorState(null, false));
+
+  section.setLocale = (nextLocale: Locale) => {
+    if (nextLocale === currentLocale) return;
+    currentLocale = nextLocale;
+    t = getTranslations(currentLocale);
+
+    if (headingTitle !== null) headingTitle.textContent = t.history.title;
+    if (headingSubtitle !== null) headingSubtitle.textContent = t.history.subtitle;
+    if (submitButton !== null) submitButton.textContent = t.history.load;
+    if (input !== null) {
+      input.placeholder = t.history.placeholder;
+      input.setAttribute("aria-label", t.history.placeholder);
+    }
+
+    if (status !== null && loading) {
+      status.innerHTML = `<div class="spinner"></div><span>${escapeHtml(t.history.loading)}</span>`;
+    }
+    if (errorState !== null) setErrorState(errorState, false);
+    if (lastResponse !== null) render(lastResponse);
+  };
 
   section.dispose = () => {
     client.abort();

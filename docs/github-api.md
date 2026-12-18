@@ -2,13 +2,15 @@
 
 This document describes how RepoPulse talks to GitHub, how the local API exposes
 the result, and which limits are enforced. It covers the Phase 1 ingestion
-engine and the Phase 2 scoring endpoint that reuses it.
+engine, the scoring/comparison/history/trends endpoints that reuse it, and the
+bounded Git Blobs retrieval used by Dependency Intelligence.
 
 - **Provider:** GitHub REST API
 - **API version:** `2022-11-28` (sent as `X-GitHub-Api-Version`)
 - **Base URL:** `https://api.github.com`
 - **Accept header:** `application/vnd.github+json`
-- **User agent:** `RepoPulse/0.3.0 (+https://github.com/berlin2100/RepoPulse)`
+- **User agent:** `RepoPulse/0.6.0 (+https://github.com/berlin2100/RepoPulse)`
+  (uses `PROJECT_VERSION`, `0.6.0`)
 
 The version is pinned in `packages/github/src/http.ts` and reported in every
 snapshot under `source.apiVersion`.
@@ -24,9 +26,14 @@ snapshot under `source.apiVersion`.
 | Recent commits | `GET /repos/{owner}/{repo}/commits?per_page={n}&page={n}` |
 | Contributors | `GET /repos/{owner}/{repo}/contributors?per_page={n}&page=1` |
 | Recursive file tree | `GET /repos/{owner}/{repo}/git/trees/{default_branch}?recursive=1` |
+| Dependency manifest Git blob text | `GET /repos/{owner}/{repo}/git/blobs/{blob_sha}` (Dependency Intelligence only) |
 
-No file contents and no avatar images are downloaded. Only these fixed API
-paths are requested; arbitrary user-supplied URLs are never fetched.
+Snapshot ingestion does not download file contents or avatar images. Dependency
+Intelligence separately retrieves only selected supported manifest blobs
+(`package.json`, `composer.json`, `go.mod`, `requirements.txt`) through the
+bounded Git Blobs endpoint; raw blob content is never cached, logged, or
+returned in DTOs or error messages. Only fixed API paths are requested;
+arbitrary user-supplied URLs are never fetched.
 
 ---
 
@@ -47,8 +54,10 @@ The token is server-side only:
 
 Without a token, GitHub applies its public unauthenticated rate limit (typically
 60 requests per hour per IP). With a token, the limit is typically 5,000 requests
-per hour, subject to GitHub's current policy. A single snapshot uses up to five
-requests (one per endpoint, plus extra commit pages when configured).
+per hour, subject to GitHub's current policy. A single snapshot uses the fixed
+repository/languages/commits/contributors/tree endpoints plus extra commit pages
+when configured. Dependency Intelligence separately uses repository metadata, tree
+retrieval, and up to 20 selected manifest blob requests in one analysis.
 
 ---
 
@@ -102,6 +111,9 @@ The cache is in-memory and per process.
 - **Bounds:** at most 200 HTTP entries and 50 snapshots; the oldest entry is
   evicted.
 - **No error caching:** authorization failures and other errors are not cached.
+- **No blob-content caching:** Dependency Intelligence Git blob requests use
+  `cache: false`; raw manifest content is never stored in the generic client
+  cache.
 - **Complete-only snapshots:** a snapshot is cached only when it has no
   collection warnings and no tree truncation. Partial data is never served as a
   complete cached result.
@@ -132,6 +144,12 @@ There is no Redis or external cache service.
   as JSON.
 - Invalid JSON, empty bodies, and unexpected payload shapes produce typed
   `GitHubInvalidResponseError` or `GitHubInvalidDataError`.
+- Dependency Git blob retrieval additionally validates a 40-character lowercase
+  blob SHA and request byte bounds, requires `encoding: "base64"`, strictly
+  decodes base64 with decoded-size enforcement, verifies optional size/SHA
+  metadata, rejects NUL bytes, and requires valid UTF-8 text. Failures return
+  safe typed results without exposing content; see
+  [dependency-intelligence.md](dependency-intelligence.md).
 - API paths must start with `/`, must not contain `..`, `?`, or `#`, and must
   remain on the configured origin.
 - `GITHUB_API_BASE_URL` must be exactly `https://api.github.com` in Phase 1.
@@ -162,11 +180,15 @@ There is no Redis or external cache service.
 ```json
 {
   "name": "RepoPulse",
-  "version": "0.3.0",
-  "phase": 2,
+  "version": "0.6.0",
+  "phase": 5,
   "status": "ok"
 }
 ```
+
+The runtime metadata is aligned to `0.6.0` / phase `5` for the Phase 5.6.1
+release; see
+[dependency-intelligence.md](dependency-intelligence.md#version-and-phase-metadata).
 
 ### `POST /api/analyze`
 
@@ -200,6 +222,27 @@ recommendations, limitations, and versioned metadata. See
 with insufficient evidence returns `200` with `available: false` and
 `overallScore: null`; it is not an error.
 
+### `POST /api/dependencies`
+
+Request:
+
+```json
+{ "repository": "owner/repository" }
+```
+
+Uses the same validation, 16 KiB body limit, POST-only behavior, and safe error
+mapping as `/api/analyze` and `/api/score`. Success is `200` with a
+`DependencyIntelligenceDTO` (`schemaVersion: "1.0"`, `generatedAt`,
+`repository`, `inventory`, `manifests`, `summary`, `warnings`, `limitations`).
+It fetches repository metadata, the recursive tree, and selected supported
+manifest Git blobs; repository/tree failures propagate to the standard error
+envelope, while per-manifest blob/parse outcomes are recorded in the DTO.
+It does not affect snapshots, scoring, comparison, history, or trends, and
+performs no history persistence; the dashboard presents it only in its own
+declarative Dependency Intelligence section. See
+[dependency-intelligence.md](dependency-intelligence.md) for formats, statuses,
+limits, null/lower-bound semantics, and security behavior.
+
 Failure envelope:
 
 ```json
@@ -217,8 +260,9 @@ Other local status codes:
 | `400` | `invalid_json` | Body is not valid JSON |
 | `400` | `invalid_request` | Missing/non-string `repository` |
 | `400` | `invalid_repository` | Repository parser rejected the identifier |
-| `405` | `method_not_allowed` | `/api/analyze` or `/api/score` used with a method other than POST |
+| `405` | `method_not_allowed` | `/api/analyze`, `/api/score`, `/api/compare`, or `/api/dependencies` used with a method other than POST |
 | `413` | `payload_too_large` | Body exceeds the 16 KiB limit |
+| `415` | `unsupported_media_type` | JSON POST endpoint body does not use `Content-Type: application/json` |
 | `404` | `not_found` | Unknown route |
 
 ---

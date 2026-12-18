@@ -36,6 +36,7 @@ export {
 } from "./factors";
 
 export { buildRecommendations } from "./recommendations";
+export { buildRepositoryRiskAssessment } from "./risks";
 
 export {
   scoringOptionsFromEnv,

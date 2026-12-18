@@ -9,6 +9,7 @@ import type {
 import { createApp, type ScoreService } from "@repopulse/server";
 import { createHistoryStore, type HistoryStore } from "@repopulse/history";
 import { makeReport } from "./helpers/reports";
+import { localRequest } from "./helpers/local-request";
 
 const directories: string[] = [];
 
@@ -35,7 +36,7 @@ function historyRequest(
     init.headers = { "content-type": "application/json" };
     init.body = body;
   }
-  return new Request(`http://localhost${path}`, init);
+  return localRequest(`http://localhost${path}`, init);
 }
 
 async function seed(
@@ -178,7 +179,7 @@ describe("GET /api/history/:owner/:repo", () => {
 
 describe("/api/score history persistence", () => {
   function scoreRequest(body: string): Request {
-    return new Request("http://localhost/api/score", {
+    return localRequest("http://localhost/api/score", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body,

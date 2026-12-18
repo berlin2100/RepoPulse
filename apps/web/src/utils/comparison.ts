@@ -10,6 +10,7 @@ import {
   COMPARISON_MIN_REPOSITORIES,
   type RepositoryHistoryRecordDTO,
 } from "@repopulse/shared";
+import { formatTranslation, getTranslations } from "../i18n/translations";
 import { formatNumber, roundTwo, validateRepositoryInput } from "./helpers";
 
 export interface ComparisonInputValidation {
@@ -39,14 +40,19 @@ export function normalizeRepositoryIdentifier(input: string): string | null {
 
 export function validateComparisonInputs(
   inputs: readonly string[],
+  locale: "fa" | "en" = "en",
 ): ComparisonInputValidation {
+  const t = getTranslations(locale);
   if (
     inputs.length < COMPARISON_MIN_REPOSITORIES ||
     inputs.length > COMPARISON_MAX_REPOSITORIES
   ) {
     return {
       valid: false,
-      error: `Provide between ${COMPARISON_MIN_REPOSITORIES} and ${COMPARISON_MAX_REPOSITORIES} repositories.`,
+      error: formatTranslation(t.comparison.errors.count, {
+        min: COMPARISON_MIN_REPOSITORIES,
+        max: COMPARISON_MAX_REPOSITORIES,
+      }),
       repositories: [],
       errorIndex: null,
     };
@@ -60,7 +66,7 @@ export function validateComparisonInputs(
     if (raw.trim() === "") {
       return {
         valid: false,
-        error: "Enter a repository in every field.",
+        error: t.comparison.errors.emptyField,
         repositories: [],
         errorIndex: index,
       };
@@ -70,7 +76,7 @@ export function validateComparisonInputs(
     if (normalized === null) {
       return {
         valid: false,
-        error: "Invalid repository. Use owner/repository or a GitHub URL.",
+        error: t.comparison.errors.invalidRepository,
         repositories: [],
         errorIndex: index,
       };
@@ -80,7 +86,9 @@ export function validateComparisonInputs(
     if (seen.has(key)) {
       return {
         valid: false,
-        error: `Duplicate repository: ${normalized}.`,
+        error: formatTranslation(t.comparison.errors.duplicate, {
+          repository: normalized,
+        }),
         repositories: [],
         errorIndex: index,
       };

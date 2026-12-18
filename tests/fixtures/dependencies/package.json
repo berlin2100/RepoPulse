@@ -1,0 +1,25 @@
+{
+  "name": "fixture-app",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "echo ignored"
+  },
+  "workspaces": ["packages/*"],
+  "overrides": {
+    "react": "18.2.0"
+  },
+  "dependencies": {
+    "react": "^18.2.0",
+    "@scope/pkg": "~1.4.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "optionalDependencies": {
+    "fsevents": "^2.3.3"
+  }
+}

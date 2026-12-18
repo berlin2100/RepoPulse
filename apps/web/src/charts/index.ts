@@ -1,9 +1,20 @@
 /**
  * Lightweight SVG chart components for the dashboard.
  * No external dependencies — pure SVG with CSS styling.
+ *
+ * Colors are emitted as theme-aware CSS custom properties / classes so the
+ * charts respond to the selected light or dark theme.
  */
 
-import { formatNumber, getFactorTone, getScoreTone, getToneColor } from "../utils/helpers";
+import { formatScoreLabel, formatTranslation, getTranslations } from "../i18n/translations";
+import {
+  escapeHtml,
+  formatNumber,
+  formatShortDate,
+  getFactorTone,
+  getScoreTone,
+  getToneColorVar,
+} from "../utils/helpers";
 
 export interface FactorChartData {
   id: string;
@@ -32,6 +43,7 @@ export function createHistoryLineChart(
   containerWidth: number,
   locale: "fa" | "en" = "fa",
 ): string {
+  const t = getTranslations(locale);
   const width = Math.max(320, containerWidth - 20);
   const height = 220;
   const padding = { top: 20, right: 18, bottom: 40, left: 44 };
@@ -44,11 +56,7 @@ export function createHistoryLineChart(
   );
 
   if (numeric.length === 0) {
-    return `<div class="history-chart-empty">${
-      locale === "fa"
-        ? "هیچ امتیاز عددی برای ترسیم وجود ندارد"
-        : "No numeric score available to plot"
-    }</div>`;
+    return `<div class="history-chart-empty">${escapeHtml(t.charts.historyEmpty)}</div>`;
   }
 
   const times = numeric.map((point) => Date.parse(point.capturedAt));
@@ -79,35 +87,27 @@ export function createHistoryLineChart(
     .map((value) => {
       const y = yFor(value);
       return `
-        <line x1="${padding.left}" y1="${y}" x2="${width - padding.right}" y2="${y}" stroke="#22314d" stroke-width="1" />
-        <text x="${padding.left - 8}" y="${y + 4}" text-anchor="end" style="font-size: 10px; fill: #9fb0cc;">${value}</text>
+        <line class="chart-grid-line" x1="${padding.left}" y1="${y}" x2="${width - padding.right}" y2="${y}" />
+        <text class="chart-axis-label" x="${padding.left - 8}" y="${y + 4}" text-anchor="end">${value}</text>
       `;
     })
     .join("");
 
   const polyline =
     coordinates.length > 1
-      ? `<polyline points="${coordinates
+      ? `<polyline class="chart-line" points="${coordinates
           .map(({ x, y }) => `${x},${y}`)
-          .join(" ")}" fill="none" stroke="#4dd4ac" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />`
+          .join(" ")}" />`
       : "";
 
   const dots = coordinates
     .map(({ x, y, point }) => {
-      const color = getToneColor(getScoreTone(point.label));
-      return `<circle cx="${x}" cy="${y}" r="4" fill="${color}" stroke="#0b1220" stroke-width="1.5"><title>${formatNumber(point.score)} / 100 — ${point.capturedAt}</title></circle>`;
+      const tone = getScoreTone(point.label);
+      return `<circle class="history-dot tone-${tone}" cx="${x}" cy="${y}" r="4"><title>${formatNumber(point.score)} / 100 — ${escapeHtml(point.capturedAt)}</title></circle>`;
     })
     .join("");
 
-  const dateLabel = (iso: string): string => {
-    const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return iso;
-    return date.toLocaleDateString(locale === "fa" ? "fa-IR" : "en-GB", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
-  };
+  const dateLabel = (iso: string): string => formatShortDate(iso, locale);
 
   const first = numeric[0];
   const last = numeric[numeric.length - 1];
@@ -120,23 +120,19 @@ export function createHistoryLineChart(
       preserveAspectRatio="xMidYMin meet"
       style="width: 100%; height: auto; max-width: ${width}px;"
       role="img"
-      aria-label="${
-        locale === "fa"
-          ? "نمودار تاریخچه امتیاز"
-          : "Score history chart"
-      }"
+      aria-label="${escapeHtml(t.charts.scoreHistory)}"
     >
       ${grid}
       ${polyline}
       ${dots}
       ${
         first !== undefined
-          ? `<text x="${firstX}" y="${height - 12}" text-anchor="start" style="font-size: 10px; fill: #9fb0cc;">${dateLabel(first.capturedAt)}</text>`
+          ? `<text class="chart-axis-label" x="${firstX}" y="${height - 12}" text-anchor="start">${escapeHtml(dateLabel(first.capturedAt))}</text>`
           : ""
       }
       ${
         last !== undefined && last !== first
-          ? `<text x="${lastX}" y="${height - 12}" text-anchor="end" style="font-size: 10px; fill: #9fb0cc;">${dateLabel(last.capturedAt)}</text>`
+          ? `<text class="chart-axis-label" x="${lastX}" y="${height - 12}" text-anchor="end">${escapeHtml(dateLabel(last.capturedAt))}</text>`
           : ""
       }
     </svg>
@@ -145,85 +141,67 @@ export function createHistoryLineChart(
 
 export function createFactorBarChart(
   factors: FactorChartData[],
-  containerWidth: number,
+  _containerWidth: number,
   locale: "fa" | "en" = "fa",
 ): string {
-  const maxWidth = Math.max(280, containerWidth - 40);
-  const barHeight = 28;
-  const gap = 14;
-  const labelWidth = 140;
-  const chartWidth = maxWidth - labelWidth;
-
+  const t = getTranslations(locale);
   const factorLabels: Record<string, string> = {
-    developmentActivity: locale === "fa" ? "فعالیت توسعه" : "Development Activity",
-    maintenance: locale === "fa" ? "نگهداری" : "Maintenance",
-    documentation: locale === "fa" ? "مستندات" : "Documentation",
-    testingAndCi: locale === "fa" ? "تست و CI" : "Testing & CI",
-    developerCommunity: locale === "fa" ? "جامعه توسعه‌دهندگان" : "Developer Community",
+    developmentActivity: t.factors.developmentActivity,
+    maintenance: t.factors.maintenance,
+    documentation: t.factors.documentation,
+    testingAndCi: t.factors.testingAndCi,
+    developerCommunity: t.factors.developerCommunity,
   };
 
-  const bars = factors.map((factor, index) => {
-    const y = index * (barHeight + gap);
-    const displayScore = factor.available ? factor.score : 0;
-    const barWidth = (displayScore / 100) * chartWidth;
+  const rows = factors.map((factor) => {
+    const displayScore = factor.available
+      ? Number.isFinite(factor.score)
+        ? Math.max(0, Math.min(100, factor.score))
+        : 0
+      : 0;
     const tone = getFactorTone(factor.score, factor.available);
-    const color = getToneColor(tone);
+    const color = getToneColorVar(tone);
     const label = factorLabels[factor.id] ?? factor.name;
+    const valueText = factor.available ? formatNumber(factor.score) : "—";
+    const unavailableText = t.charts.unavailable;
+    const safeLabel = escapeHtml(label);
+    const ariaLabel = factor.available
+      ? formatTranslation(t.charts.factorScoreAria, {
+          label: safeLabel,
+          score: formatNumber(factor.score),
+        })
+      : formatTranslation(t.charts.factorUnavailableAria, {
+          label: safeLabel,
+          value: unavailableText,
+        });
+    const trackRole = factor.available
+      ? `role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${displayScore}"`
+      : `role="img"`;
 
     return `
-      <g class="factor-bar-group" transform="translate(0, ${y})">
-        <text
-          x="${labelWidth - 12}"
-          y="${barHeight / 2 + 4}"
-          text-anchor="end"
-          class="factor-label"
-          style="font-size: 12px; fill: #e7eefc;"
-          dir="rtl"
-        >${label}</text>
-        <rect
-          x="${labelWidth}"
-          y="2"
-          width="${chartWidth}"
-          height="${barHeight - 4}"
-          rx="4"
-          fill="#1a2840"
-          stroke="#22314d"
-          stroke-width="1"
-        />
-        ${displayScore > 0 ? `
-          <rect
-            x="${labelWidth}"
-            y="2"
-            width="${barWidth}"
-            height="${barHeight - 4}"
-            rx="4"
-            fill="${color}"
-            opacity="${factor.available ? 1 : 0.4}"
-          />
-        ` : ""}
-        <text
-          x="${labelWidth + chartWidth + 8}"
-          y="${barHeight / 2 + 4}"
-          text-anchor="start"
-          class="factor-value"
-          style="font-size: 11px; fill: ${factor.available ? color : '#9fb0cc'}; font-weight: 600;"
-        >${factor.available ? formatNumber(factor.score) : "—"}</text>
-      </g>
+      <div
+        class="factor-bar-row${factor.available ? "" : " unavailable"}"
+        role="listitem"
+        data-factor="${escapeHtml(factor.id)}"
+        style="--bar-width: ${displayScore}%; --bar-color: ${color};"
+      >
+        <span class="factor-bar-label bidi-isolate" dir="auto">${escapeHtml(label)}</span>
+        <div class="factor-bar-track" ${trackRole} aria-label="${ariaLabel}">
+          <div class="factor-bar-fill"></div>
+        </div>
+        <span class="factor-bar-value bidi-isolate" dir="ltr">${escapeHtml(valueText)}</span>
+      </div>
     `;
   }).join("");
 
-  const height = factors.length * (barHeight + gap) - gap + 20;
-
   return `
-    <svg
-      viewBox="0 0 ${maxWidth} ${height}"
-      preserveAspectRatio="xMidYMin meet"
-      style="width: 100%; height: auto; max-width: ${maxWidth}px;"
-      role="img"
-      aria-label="${locale === "fa" ? "مقایسه امتیازهای عوامل" : "Factor score comparison"}"
+    <div
+      class="factor-bars"
+      role="list"
+      aria-label="${escapeHtml(t.charts.factorComparison)}"
     >
-      ${bars}
-    </svg>
+      ${rows}
+    </div>
   `;
 }
 
@@ -235,6 +213,7 @@ export function createOverallScoreGauge(
   containerWidth: number,
   locale: "fa" | "en" = "fa",
 ): string {
+  const t = getTranslations(locale);
   const size = Math.min(200, containerWidth);
   const radius = size / 2 - 20;
   const strokeWidth = 16;
@@ -243,15 +222,21 @@ export function createOverallScoreGauge(
   const isInsufficient = score === null || label === "insufficient";
   const displayScore = isInsufficient ? 0 : score;
   const tone = score === null ? "insufficient" : getScoreTone(label);
-  const color = getToneColor(tone);
   const offset = circumference - (displayScore / 100) * circumference;
 
-  const labelText = locale === "fa"
-    ? (isInsufficient ? (score !== null ? "پوشش پایین" : "شواهد ناکافی") : label.replace(/-/g, " "))
-    : (isInsufficient ? (score !== null ? "Low Coverage" : "Insufficient Evidence") : label.replace(/-/g, " "));
+  const labelText = isInsufficient
+    ? (score !== null ? t.charts.gaugeLowCoverage : t.charts.gaugeInsufficient)
+    : formatScoreLabel(label, t);
 
-  const coverageText = locale === "fa" ? `پوشش: ${formatNumber(coverage)}%` : `Coverage: ${formatNumber(coverage)}%`;
-  const confidenceText = locale === "fa" ? `اطمینان: ${formatNumber(confidence)}%` : `Confidence: ${formatNumber(confidence)}%`;
+  const coverageText = formatTranslation(t.charts.coverageText, {
+    value: formatNumber(coverage),
+  });
+  const confidenceText = formatTranslation(t.charts.confidenceText, {
+    value: formatNumber(confidence),
+  });
+  const ariaLabel = formatTranslation(t.charts.overallScoreAria, {
+    score: isInsufficient ? t.charts.unavailable : formatNumber(displayScore),
+  });
 
   return `
     <svg
@@ -259,47 +244,40 @@ export function createOverallScoreGauge(
       preserveAspectRatio="xMidYMin meet"
       style="width: 100%; height: auto; max-width: ${size}px;"
       role="img"
-      aria-label="${locale === "fa" ? `امتیاز کلی: ${isInsufficient ? "نامشخص" : formatNumber(displayScore)}/100` : `Overall score: ${isInsufficient ? "N/A" : formatNumber(displayScore)}/100`}"
+      aria-label="${escapeHtml(ariaLabel)}"
     >
       <!-- Background circle -->
       <circle
+        class="gauge-track"
         cx="${size / 2}"
         cy="${size / 2}"
         r="${radius}"
-        fill="none"
-        stroke="#1a2840"
         stroke-width="${strokeWidth}"
       />
       <!-- Progress circle -->
       <circle
+        class="gauge-progress tone-${tone}"
         cx="${size / 2}"
         cy="${size / 2}"
         r="${radius}"
-        fill="none"
-        stroke="${color}"
         stroke-width="${strokeWidth}"
         stroke-dasharray="${circumference}"
         stroke-dashoffset="${offset}"
-        stroke-linecap="round"
         transform="rotate(-90, ${size / 2}, ${size / 2})"
-        style="transition: stroke-dashoffset 0.8s ease-out;"
         opacity="${isInsufficient ? 0.4 : 1}"
       />
       <!-- Center content -->
       <g transform="translate(${size / 2}, ${size / 2})" text-anchor="middle">
         <text
+          class="gauge-score tone-${isInsufficient ? "insufficient" : tone}"
           y="-8"
-          style="font-size: 32px; font-weight: 700; fill: ${isInsufficient ? '#9fb0cc' : color};"
         >${isInsufficient ? "—" : formatNumber(displayScore)}</text>
-        <text
-          y="18"
-          style="font-size: 11px; fill: #9fb0cc; text-transform: uppercase; letter-spacing: 0.5px;"
-        >${labelText}</text>
+        <text class="gauge-label" y="18">${escapeHtml(labelText)}</text>
       </g>
       <!-- Metrics below -->
       <g transform="translate(${size / 2}, ${size + 20})" text-anchor="middle">
-        <text y="0" style="font-size: 11px; fill: #9fb0cc;">${coverageText}</text>
-        <text y="16" style="font-size: 11px; fill: #9fb0cc;">${confidenceText}</text>
+        <text class="gauge-metric" y="0">${escapeHtml(coverageText)}</text>
+        <text class="gauge-metric" y="16">${escapeHtml(confidenceText)}</text>
       </g>
     </svg>
   `;
@@ -308,97 +286,70 @@ export function createOverallScoreGauge(
 export function createCoverageConfidenceBars(
   coverage: number,
   confidence: number,
-  containerWidth: number,
+  _containerWidth: number,
   locale: "fa" | "en" = "fa",
 ): string {
-  const width = Math.max(240, containerWidth - 20);
-  const barHeight = 20;
-  const gap = 16;
-  const labelWidth = 80;
-  const chartWidth = width - labelWidth;
+  const t = getTranslations(locale);
+  const coverageLabel = t.charts.coverageLabel;
+  const confidenceLabel = t.charts.confidenceLabel;
 
-  const coverageLabel = locale === "fa" ? "پوشش" : "Coverage";
-  const confidenceLabel = locale === "fa" ? "اطمینان" : "Confidence";
+  const coverageColor =
+    coverage >= 70 ? "var(--accent)" : coverage >= 40 ? "var(--warning)" : "var(--danger)";
+  const confidenceColor =
+    confidence >= 70 ? "var(--accent)" : confidence >= 40 ? "var(--warning)" : "var(--caution)";
 
-  const coverageColor = coverage >= 70 ? "#4dd4ac" : coverage >= 40 ? "#ffcc00" : "#ff4444";
-  const confidenceColor = confidence >= 70 ? "#4dd4ac" : confidence >= 40 ? "#ffcc00" : "#ff8800";
+  const clampPercent = (value: number): number =>
+    Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
 
-  const coverageBarWidth = (coverage / 100) * chartWidth;
-  const confidenceBarWidth = (confidence / 100) * chartWidth;
+  const rows = [
+    {
+      key: "coverage",
+      label: coverageLabel,
+      value: coverage,
+      width: clampPercent(coverage),
+      color: coverageColor,
+    },
+    {
+      key: "confidence",
+      label: confidenceLabel,
+      value: confidence,
+      width: clampPercent(confidence),
+      color: confidenceColor,
+    },
+  ].map((row) => `
+    <div
+      class="coverage-bar-row"
+      role="listitem"
+      data-metric="${row.key}"
+      style="--bar-width: ${row.width}%; --bar-color: ${row.color};"
+    >
+      <span class="coverage-bar-label bidi-isolate" dir="auto">${escapeHtml(row.label)}</span>
+      <div
+        class="coverage-bar-track"
+        role="progressbar"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="${row.width}"
+        aria-label="${escapeHtml(row.label)}"
+      >
+        <div class="coverage-bar-fill"></div>
+      </div>
+      <span class="coverage-bar-value bidi-isolate" dir="ltr">${formatNumber(row.value)}%</span>
+    </div>
+  `).join("");
+
+  const ariaLabel = formatTranslation(t.charts.coverageConfidenceAria, {
+    coverage: formatNumber(coverage),
+    confidence: formatNumber(confidence),
+  });
 
   return `
-    <svg
-      viewBox="0 0 ${width} ${barHeight * 2 + gap + 10}"
-      preserveAspectRatio="xMidYMin meet"
-      style="width: 100%; height: auto; max-width: ${width}px;"
-      role="img"
-      aria-label="${locale === "fa" ? `پوشش ${formatNumber(coverage)}%، اطمینان ${formatNumber(confidence)}%` : `Coverage ${formatNumber(coverage)}%, Confidence ${formatNumber(confidence)}%`}"
+    <div
+      class="coverage-bars"
+      role="list"
+      aria-label="${escapeHtml(ariaLabel)}"
     >
-      <!-- Coverage -->
-      <text
-        x="${labelWidth - 12}"
-        y="${barHeight / 2 + 4}"
-        text-anchor="end"
-        style="font-size: 12px; fill: #e7eefc;"
-        dir="rtl"
-      >${coverageLabel}</text>
-      <rect
-        x="${labelWidth}"
-        y="2"
-        width="${chartWidth}"
-        height="${barHeight - 4}"
-        rx="4"
-        fill="#1a2840"
-        stroke="#22314d"
-        stroke-width="1"
-      />
-      <rect
-        x="${labelWidth}"
-        y="2"
-        width="${coverageBarWidth}"
-        height="${barHeight - 4}"
-        rx="4"
-        fill="${coverageColor}"
-      />
-      <text
-        x="${labelWidth + chartWidth + 8}"
-        y="${barHeight / 2 + 4}"
-        text-anchor="start"
-        style="font-size: 11px; fill: ${coverageColor}; font-weight: 600;"
-      >${formatNumber(coverage)}%</text>
-
-      <!-- Confidence -->
-      <text
-        x="${labelWidth - 12}"
-        y="${barHeight + gap + barHeight / 2 + 4}"
-        text-anchor="end"
-        style="font-size: 12px; fill: #e7eefc;"
-        dir="rtl"
-      >${confidenceLabel}</text>
-      <rect
-        x="${labelWidth}"
-        y="${barHeight + gap + 2}"
-        width="${chartWidth}"
-        height="${barHeight - 4}"
-        rx="4"
-        fill="#1a2840"
-        stroke="#22314d"
-        stroke-width="1"
-      />
-      <rect
-        x="${labelWidth}"
-        y="${barHeight + gap + 2}"
-        width="${confidenceBarWidth}"
-        height="${barHeight - 4}"
-        rx="4"
-        fill="${confidenceColor}"
-      />
-      <text
-        x="${labelWidth + chartWidth + 8}"
-        y="${barHeight + gap + barHeight / 2 + 4}"
-        text-anchor="start"
-        style="font-size: 11px; fill: ${confidenceColor}; font-weight: 600;"
-      >${formatNumber(confidence)}%</text>
-    </svg>
+      ${rows}
+    </div>
   `;
 }

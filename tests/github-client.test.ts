@@ -55,7 +55,7 @@ describe("GitHubClient — request construction", () => {
     );
     expect(request?.headers.get("x-github-api-version")).toBe("2022-11-28");
     expect(request?.headers.get("authorization")).toBe(`Bearer ${TOKEN}`);
-    expect(request?.headers.get("user-agent")).toContain("RepoPulse/0.5.0");
+    expect(request?.headers.get("user-agent")).toContain("RepoPulse/0.6.0");
     expect(request?.headers.get("user-agent")).toContain("berlin2100");
   });
 
@@ -382,6 +382,42 @@ describe("GitHubClient — response validation", () => {
     await expect(client.requestJson("/repos/a/b")).rejects.toBeInstanceOf(
       GitHubResponseTooLargeError,
     );
+  });
+
+  test("bounds chunked response bodies without unbounded buffering", async () => {
+    let pulls = 0;
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls += 1;
+        if (pulls > 64) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(new Uint8Array(32).fill(0x61));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const response = new Response(stream, {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+    expect(response.headers.get("content-length")).toBeNull();
+    const mock = createFetchMock(() => response);
+    const client = new GitHubClient({
+      fetch: mock.fetch,
+      maxResponseBytes: 100,
+      maxRetries: 0,
+    });
+
+    await expect(client.requestJson("/repos/a/b")).rejects.toBeInstanceOf(
+      GitHubResponseTooLargeError,
+    );
+    expect(cancelled).toBe(true);
+    expect(pulls).toBeLessThan(64);
+    expect(pulls).toBeLessThanOrEqual(5);
   });
 });
 

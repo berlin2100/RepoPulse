@@ -4,7 +4,7 @@
 
 RepoPulse turns public GitHub repository data into explainable, comparable insights through a monorepo that includes an HTTP API, a command-line interface, and a web dashboard. The project is designed to be lightweight, testable offline, and transparent about scoring limitations.
 
-> **Current status:** Version **0.5.0** (Phase **4**). Public repository metadata, languages, recent commits, contributors, file trees, and project indicators are collected and normalized into typed snapshots. A deterministic, versioned health scoring model (**1.0.0**) produces explainable reports with five weighted factors, coverage, confidence, and evidence-backed recommendations. Multi-repository comparison (2–5 repositories) and local score history (versioned JSON) are available via API, CLI, and dashboard UI. PWA installability/offline mode is planned for a later phase; authentication and private repositories are not implemented.
+> **Current status:** Version **0.6.0** (runtime phase metadata: Phase **5**). Public repository metadata, languages, recent commits, contributors, file trees, and project indicators are collected and normalized into typed snapshots. A deterministic, versioned health scoring model (**1.0.0**) produces explainable reports with five weighted factors, coverage, confidence, and evidence-backed recommendations. Multi-repository comparison (2–5 repositories) and local score history (versioned JSON) are available via API, CLI, and dashboard UI. Dependency Intelligence is implemented for four manifest formats via `POST /api/dependencies`, the `repopulse dependencies` CLI, and a dedicated dashboard section (declarative constraints only; not part of scoring, history, comparison, or trends). Runtime version/phase metadata is aligned to `0.6.0` / Phase 5. PWA installability/offline mode is planned for a later phase; authentication and private repositories are not implemented.
 
 ---
 
@@ -14,9 +14,10 @@ RepoPulse turns public GitHub repository data into explainable, comparable insig
 - **Explainable reports**: factor scores, strengths, weaknesses, recommendations, and limitations included in API/CLI outputs.
 - **Repository comparison**: compare 2–5 repositories with the same scoring model, competition ranking when comparable, warnings for model mismatch and coverage gaps, partial-failure support.
 - **Score history**: local, versioned JSON history (`data/history/repository-history-v1/`), atomic writes, bounded retention, deduplication, and history queries by date range/limit.
-- **HTTP API**: health, analyze, score, compare, and history endpoints with validation and structured error envelopes.
-- **CLI**: `analyze`, `score`, `compare`, and `history` commands with human, JSON, and file output options.
-- **Web dashboard**: repository search/analysis UI plus comparison and history sections (dashboard logic runs in the browser; scoring runs on the server/CLI only).
+- **Dependency Intelligence** (declarative evidence): bounded discovery and parsing for `package.json`, `composer.json`, `go.mod`, and `requirements.txt`, with explicit status/limit/null/truncation semantics and credential-bearing value omission. It is separate from scoring, comparison, and history/trends; the dashboard presents it in its own dedicated evidence section via `POST /api/dependencies`; see [docs/dependency-intelligence.md](docs/dependency-intelligence.md).
+- **HTTP API**: health, analyze, score, compare, history, trends, and dependencies endpoints with validation and structured error envelopes.
+- **CLI**: `analyze`, `score`, `compare`, `history`, `trends`, and `dependencies` commands with human, JSON, and file output options (the default `dependencies` command calls the HTTP API and requires the API server).
+- **Web dashboard**: repository search/analysis UI plus comparison, history, and declarative Dependency Intelligence sections (dashboard logic runs in the browser; scoring runs on the server/CLI only; Dependency Intelligence renders server-validated manifest evidence without dependency risk scoring).
 
 ---
 
@@ -36,6 +37,7 @@ packages/
   scoring/    Scoring model, recommendations, report assembly
   comparison/ Comparison builder and orchestration
   history/    Versioned JSON history storage
+  dependencies/ Bounded dependency manifest discovery, parsing, and collection
 tests/        Offline test suite (Bun)
 docs/         Documentation and reports
 ```
@@ -43,7 +45,7 @@ docs/         Documentation and reports
 Design principles:
 
 - Browser/UI code never recomputes scores.
-- Server is the only process that reads `GITHUB_TOKEN` from the environment.
+- The trusted API server and CLI processes are the only processes that read `GITHUB_TOKEN` from the environment; browser code must never read, receive, or bundle it.
 - Deterministic outputs for identical inputs (given the same upstream data and model version).
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
@@ -100,6 +102,28 @@ bun run dev:web
 
 If you use the dev web proxy, set `API_BASE_URL` to your API origin (for example `http://localhost:8787`) as described in [docs/web-api-integration.md](docs/web-api-integration.md).
 
+### Network exposure and bind safety
+
+- The API binds to `localhost` by default. `REPOPULSE_HOST` can rebind it to a
+  network interface, and `REPOPULSE_ALLOWED_HOSTS` must then include the
+  hostname clients use.
+- The Host allowlist (`localhost`, `127.0.0.1`, `::1`, plus configured names) is
+  a request-routing and DNS-rebinding guard. It is **not authentication** and
+  **not a network access-control mechanism**.
+- Binding to `0.0.0.0`, `::`, or a public interface exposes an unauthenticated
+  API unless external network controls are configured. RepoPulse does not
+  implement authentication or private repositories.
+- The development web proxy is loopback-only by design and deliberately ignores
+  `REPOPULSE_ALLOWED_HOSTS`. Keep it local-only unless its exposure model is
+  explicitly reviewed.
+- `NODE_ENV=production` is recommended for non-local operation, but it does not
+  replace authentication or network restrictions. RepoPulse is **not** claimed
+  to be safe for direct public exposure.
+- The expected browser deployment model is same-origin: serve the dashboard and
+  API from one origin. RepoPulse adds no `Access-Control-Allow-*` headers and
+  does not enable permissive CORS, so cross-origin browser access is not
+  supported by default.
+
 ---
 
 ## CLI examples
@@ -119,9 +143,14 @@ bun run cli -- compare owner/repo1 owner/repo2 owner/repo3
 
 # Read stored history (limit and date range supported)
 bun run cli -- history owner/repository --limit 20 --from 2026-01-01 --to 2026-12-31 --json
+
+# Inspect declared dependency manifests (calls POST /api/dependencies; requires the API server)
+bun run cli -- dependencies owner/repository --json
 ```
 
 Additional flags: `--force` to overwrite output files, `--help` for command usage.
+The default `dependencies` command uses `API_BASE_URL` (default
+`http://localhost:8787`) and requires the RepoPulse API server to be running.
 
 ---
 
@@ -134,6 +163,8 @@ Base URL (local): `http://localhost:8787`
 - `POST /api/score` — deterministic health report (same input shape)
 - `POST /api/compare` — compare 2–5 repositories (`{ "repositories": [...] }`)
 - `GET /api/history/:owner/:repo` — stored history (`limit`, `from`, `to` query params)
+- `GET /api/trends/:owner/:repo` — derived historical trends from stored history
+- `POST /api/dependencies` — bounded declarative dependency-manifest evidence (same repository body shape; see [docs/dependency-intelligence.md](docs/dependency-intelligence.md))
 
 Example requests:
 
@@ -153,6 +184,10 @@ curl -X POST http://localhost:8787/api/compare \
   -d '{"repositories":["colinhacks/zod","facebook/react"]}'
 
 curl 'http://localhost:8787/api/history/colinhacks/zod?limit=20'
+
+curl -X POST http://localhost:8787/api/dependencies \
+  -H 'content-type: application/json' \
+  -d '{"repository":"colinhacks/zod"}'
 ```
 
 Request bodies are limited (see server behavior). Error responses use a structured JSON envelope. For full contracts and proxy notes, see [docs/web-api-integration.md](docs/web-api-integration.md).
@@ -184,14 +219,14 @@ Details: [docs/comparison.md](docs/comparison.md), [docs/history-storage.md](doc
 ## Testing and quality status
 
 - Run locally: `bun run check` (type-check + full test suite)
-- Current verified baseline (from recent verification runs in this repository): **369 tests passed, 0 failed, 1372 expect() calls across 31 test files** (exact results depend on your environment and test run)
+- Previously verified baseline (last verification run in this repository): **772 tests passed, 0 failed, 4,349 expect() calls across 51 test files** (exact results depend on your environment and test run)
 - Tests are designed to run offline; GitHub API behavior is covered via mocks/fixtures where applicable
 
 ---
 
 ## Project roadmap
 
-High-level phases are tracked in [ROADMAP.md](ROADMAP.md). Phase 4 (comparison and history) is implemented in the current codebase; later phases (for example PWA/offline enhancements) remain planned unless stated otherwise in the roadmap.
+High-level phases are tracked in [ROADMAP.md](ROADMAP.md). Phase 4 (comparison and history) and Phase 5.6.1 Dependency Intelligence API/CLI plus its dashboard section are implemented in the current codebase (`0.6.0`). Later phases (for example PWA/offline enhancements) remain planned unless stated otherwise in the roadmap.
 
 ---
 
@@ -228,8 +263,10 @@ If additional historical reports exist only outside this repository (for example
 - [docs/scoring-limitations.md](docs/scoring-limitations.md)
 - [docs/github-api.md](docs/github-api.md)
 - [docs/data-model.md](docs/data-model.md)
+- [docs/dependency-intelligence.md](docs/dependency-intelligence.md)
 - [docs/comparison.md](docs/comparison.md)
 - [docs/history-storage.md](docs/history-storage.md)
+- [docs/historical-intelligence.md](docs/historical-intelligence.md)
 - [docs/web-api-integration.md](docs/web-api-integration.md)
 - [docs/environment.md](docs/environment.md)
 - [CONTRIBUTING.md](CONTRIBUTING.md)

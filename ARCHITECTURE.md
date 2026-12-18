@@ -1,12 +1,19 @@
 # Architecture
 
-This document describes the architecture of RepoPulse after the Phase 2
-intelligence and scoring engine, including the boundaries established in
-Phases 0 and 1.
+This document describes the current RepoPulse architecture, including the
+Phase 2 intelligence and scoring engine, the Phase 3/4 API and dashboard, the
+Phase 5.1–5.4 intelligence/trends extensions, and the Phase 5.6.1
+Dependency Intelligence surface.
 
-- **Status:** Phase 2. Public GitHub ingestion, normalization, deterministic
-  health scoring, `POST /api/analyze`, `POST /api/score`, and the CLI `analyze`
-  and `score` commands are implemented. The dashboard is not.
+- **Status:** runtime metadata is `0.6.0` / Phase `5`. Public GitHub
+  ingestion, normalization, deterministic health scoring, `POST /api/analyze`,
+  `POST /api/score`, `POST /api/compare`, history/trends APIs, the CLI commands,
+  and the dashboard are implemented. Dependency Intelligence is implemented as
+  a separate `POST /api/dependencies` API, `repopulse dependencies` CLI
+  command, and dedicated dashboard evidence section; it never feeds scoring,
+  comparison, or history/trends. See
+  [docs/dependency-intelligence.md](docs/dependency-intelligence.md) and
+  [docs/dashboard.md](docs/dashboard.md).
 - **Runtime:** Bun (TypeScript executed directly; no Node.js dependency).
 - **Targets:** Android Termux, Linux, and desktop browsers.
 - **Product shape:** PWA + CLI + HTTP API over a shared TypeScript core.
@@ -21,8 +28,8 @@ Phases 0 and 1.
    the same ingestion service.
 3. **Security by default.** GitHub credentials remain server-side and are never
    bundled into browser assets. No arbitrary URLs are fetched.
-4. **Explainable results.** Scoring must expose the factors behind a score in a
-   later phase; no opaque rankings.
+4. **Explainable results.** Scoring exposes the factors behind a score and
+   evidence limitations; no opaque rankings.
 5. **Minimal dependencies.** The project ships two dev dependencies only
    (TypeScript and `@types/bun`) and no runtime dependencies. Native `fetch` and
    Bun built-ins are preferred.
@@ -43,6 +50,7 @@ packages/
   shared/   Constants, DTOs, validation and redaction utilities
   comparison/  Multi-repository comparison (pure builder + orchestration)
   history/   Versioned JSON storage for score history
+  dependencies/ Bounded dependency manifest discovery, parsing, and collection
 tests/      Cross-package tests and fixture data
 docs/       Technical docs and ADRs
 ```
@@ -54,18 +62,28 @@ apps/web    ──▶ packages/shared            (build/display types only)
 apps/server ──▶ packages/github ──▶ shared
             ├─▶ packages/scoring ──▶ core ──▶ shared
             ├─▶ packages/comparison ──▶ github, shared
-            ├─▶ packages/history
+            ├─▶ packages/history ──▶ shared
+            ├─▶ packages/dependencies ──▶ github, shared
             └─▶ packages/shared
 apps/cli    ──▶ packages/github ──▶ shared
             ├─▶ packages/scoring ──▶ core ──▶ shared
             ├─▶ packages/comparison ──▶ github, shared
-            ├─▶ packages/history
+            ├─▶ packages/history ──▶ shared
             └─▶ packages/shared
-packages/core       ──▶ shared
-packages/scoring    ──▶ core, shared
-packages/comparison ──▶ github, shared
-packages/history    ──▶ shared
+packages/core         ──▶ shared
+packages/scoring      ──▶ core, shared
+packages/comparison   ──▶ github, shared
+packages/history      ──▶ shared
+packages/dependencies ──▶ github, shared (C1: actual package boundaries)
 ```
+
+`packages/dependencies` uses `@repopulse/github` for its secure Git blob-text
+adapter (`createGitHubBlobTextFetcher` → `fetchGitBlobText`) and
+`@repopulse/shared` for the Dependency Intelligence DTO/constants. The package
+does not import apps, scoring, comparison, or history; this phase documents the
+actual dependencies rather than restructuring them. `apps/cli` has no
+`@repopulse/dependencies` dependency: its default `dependencies` command calls
+`POST /api/dependencies` over HTTP and requires the API server (C3).
 
 - `packages/shared` must not import from any other workspace package.
 - `packages/github` must not import `core`, `scoring`, or any app.
@@ -77,58 +95,79 @@ packages/history    ──▶ shared
 - The web app must never import server-only code or read `GITHUB_TOKEN`, and it
   contains no scoring logic — only a typed presentation model.
 
-## 3. Runtime data flow (Phase 2)
+## 3. Runtime data flow (current)
 
 ```text
-Browser (PWA preview)                         CLI
-   │  JSON over HTTPS                         │ direct package calls
-   ▼                                          ▼
-apps/server ── validation ──▶ packages/github ◀── apps/cli
-   │                              │
-   │                              ├─ GitHub REST client (server-side token)
-   │                              │     cache, ETag/304, retries, limits
-   │                              ├─ collectors: repository, languages,
-   │                              │     commits, contributors, tree
-   │                              ├─ indicators derived from the tree
-   │                              └─ snapshot orchestration + warnings
-   │                                          │
-   │        packages/github returns RepositorySnapshotDTO
-   │                                          │
-   ▼                                          ▼
-packages/core ── extractRepositoryMetrics ──▶ RepositoryMetrics
-   │
-   ▼
-packages/scoring ── scoreFactors / overall / recommendations ──▶
-   RepositoryIntelligenceReportDTO
-   │
-   ▼
-Normalized score report (API response / CLI output)
+Browser dashboard                    CLI (analyze/score/compare/          CLI dependencies
+  │ same-origin /api/*               history/trends direct packages)         │ POST /api/dependencies
+  ▼                                       │ direct package/local history    ▼
+apps/server ── validation ──▶ packages/github ◀────────────────────── apps/server
+  │                              │  GitHub REST client, cache, retries, limits     │
+  │                              ├─ collectors: repository, languages,              │
+  │                              │  commits, contributors, tree                      │
+  │                              ├─ indicators derived from the tree                │
+  │                              ├─ fetchGitBlobText (secure bounded blobs)          │
+  │                              └─ snapshot orchestration + warnings               │
+  │                                          │                                      │
+  │        RepositorySnapshotDTO ────────────┘                                      │
+  ▼                                                                                 │
+packages/core ── extractRepositoryMetrics ──▶ RepositoryMetrics                     │
+  │                                                                                 │
+  ▼                                                                                 │
+packages/scoring ── scoreFactors / overall / recommendations ──▶                   │
+RepositoryIntelligenceReportDTO                                                     │
+  │                                                                                 │
+  └─ POST /api/score, comparison/history/trends, dashboard                          │
+                                                                                    ▼
+                                      packages/dependencies ──▶ DependencyIntelligenceDTO
+                                      (manifest discovery + parsers + collection;
+                                       injected blob fetcher; no scoring/history)
 ```
 
 `POST /api/analyze` returns the snapshot at the `RepositorySnapshotDTO` stage.
-`POST /api/score` continues through `core` and `scoring` and returns the
-report. The CLI mirrors both paths directly against the packages, so it works
-without a running API process. The web app is still a static preview: it does
-not call the API yet, and its `score-view.ts` module only maps a report DTO to
-display strings once a response exists.
+`POST /api/score` continues through `core` and `scoring` and returns the health
+report. The dashboard consumes API endpoints through its same-origin development
+proxy and renders report, risk, code-quality, comparison, history, and trends
+views plus a separate Dependency Intelligence section backed by
+`POST /api/dependencies`.
+
+The CLI mirrors the analyze/score/compare/history/trends paths directly against
+the packages/local history store, so those commands do not require a running API
+process. The default `dependencies` command is the exception: it is an HTTP
+client of `POST /api/dependencies` and requires the API server (C3).
+Dependency Intelligence uses `packages/github`'s repository/tree collection and
+secure Git blob-text retrieval through the server-side `GitHubDependencyService`
+and the `@repopulse/dependencies` collector. It is a separate DTO and never
+flows into snapshots, scoring, comparison, history, or trends; the dashboard
+only displays the returned evidence in its own declarative section.
 
 ## 4. Application responsibilities
 
 ### `apps/web`
 
 - Renders UI; owns no scoring or GitHub logic.
-- Contains a typed presentation model (`src/score-view.ts`) that maps a
-  `RepositoryIntelligenceReportDTO` to display strings. It performs no
-  weighting, scoring, or evidence selection.
-- Will consume API responses in a later phase.
-- Development server (`src/dev.ts`) serves static assets and transpiles
-  TypeScript in memory with `Bun.build`.
+- Consumes API responses through `src/api/client.ts` with runtime validators in
+  `src/api/validate.ts` (including strict `isDependencyIntelligenceDTO`
+  validation); components cover report factors/recommendations, risks,
+  code-quality observations, comparison, history, trends, and Dependency
+  Intelligence.
+- Contains a typed presentation model (`src/score-view.ts`) and display helpers
+  that map DTOs to display strings. It performs no weighting, scoring, or
+  evidence selection.
+- Integrates Dependency Intelligence only through `ApiClient.dependencies()` in
+  a dedicated `DependencySection`: localized Persian/English labels,
+  loading/success/empty/error states, accessible controls, and responsive
+  theme-token styling. It displays bounded declarative manifest evidence and
+  never derives dependency versions, risk scores, or history.
+- Development server (`src/dev.ts`) serves static assets, transpiles
+  TypeScript in memory with `Bun.build`, and proxies `/api/*` and `/health` to
+  the API server.
 - PWA manifest exists; service worker and offline caching are deferred.
 
 ### `apps/server`
 
 - Owns HTTP routing, request validation, error envelopes, and response headers.
-- Is the only process allowed to read `GITHUB_TOKEN` from its environment.
+- Reads `GITHUB_TOKEN` from its environment for server-side GitHub requests; the API server and CLI are the only trusted token-reading processes, and browser code never reads, receives, or bundles the token.
 - Phase 2 routes:
   - `GET /health` — project name, version, phase, status.
   - `POST /api/analyze` — accepts `{"repository": "owner/name"}` or a GitHub
@@ -140,33 +179,49 @@ display strings once a response exists.
     model, builds comparison with ranking/warnings, persists history on success.
   - `GET /api/history/:owner/:repo` — reads versioned JSON history with
     `limit`/`from`/`to` query parameters; returns empty when no store configured.
-- Enforces a 16 KiB request body limit and `405` for non-POST analyze/score/compare
-  requests.
+- Phase 5 routes:
+  - `GET /api/trends/:owner/:repo` — reads stored history and returns derived
+    trends without modifying history.
+  - `POST /api/dependencies` — collects bounded declarative Dependency
+    Intelligence evidence via `GitHubDependencyService`; returns
+    `DependencyIntelligenceDTO` and performs no history persistence.
+- Enforces a 16 KiB request body limit and `405` for non-POST JSON API requests
+  (analyze, score, compare, dependencies), with `415` for non-JSON content.
 - History store is injectable; when omitted and no services are injected, a
   default `data/history/repository-history-v1/` store is used (avoids test
   pollution).
-- Analysis and scoring services are injectable for offline tests.
+- Analysis, scoring, and dependency services are injectable for offline tests.
 - Maps typed GitHub errors to safe status codes; unexpected errors become a
   generic `500` without stack traces.
 
 ### `apps/cli`
 
 - Parses arguments and formats terminal output.
-- Delegates ingestion to `@repopulse/github` and scoring to `@repopulse/scoring`.
-- Commands: `help`, `version`, `analyze`, `score`, `compare`, `history`.
-- `analyze`, `score`, `compare`, `history` support human-readable output,
-  `--json`, `--output <path>`, `--force`; existing files are protected with an
+- Delegates ingestion to `@repopulse/github`, scoring to `@repopulse/scoring`,
+  and local history/trends reads to `@repopulse/history` as applicable.
+- Commands: `help`, `version`, `analyze`, `score`, `compare`, `history`,
+  `trends`, `dependencies`.
+- `analyze`, `score`, `compare`, `history`, `trends`, and `dependencies` support
+  human-readable output, `--json`, `--output <path>`, and `--force` (with
+  `--limit`/`--from`/`--to` for history); existing files are protected with an
   exclusive write flag.
 - `compare` accepts 2–5 repositories; shows ranking, all factors, model version,
   warnings. `history` supports `--limit`, `--from`, `--to`; shows current,
-  previous, delta, chronological table.
-- Returns exit code `1` for validation, analysis/scoring/comparison/history, and
-  filesystem failures.
+  previous, delta, chronological table. `trends` renders derived trends.
+- The default `dependencies` command calls `POST /api/dependencies` using
+  `API_BASE_URL` (default `http://localhost:8787`) and requires the API server;
+  it does not compose `@repopulse/dependencies` directly (C3). It validates the
+  response DTO at runtime and displays inventory/manifests/summary/warnings/
+  limitations with bounded console truncation and full JSON via `--json` or
+  `--output`.
+- Returns exit code `1` for validation, analysis/scoring/comparison/history/
+  trends/dependency request, and filesystem failures.
 
 ### `packages/shared`
 
 - Project identity, phase marker, configuration parsing helpers.
-- Public snapshot DTOs, intelligence report DTOs, and schema/model versions.
+- Public snapshot DTOs, intelligence report DTOs, Dependency Intelligence DTOs
+  and limits/statuses, and schema/model versions.
 - `parsePort`, `parseBoundedInt`, and literal secret redaction.
 - Must remain free of network, DOM, and app imports.
 
@@ -181,6 +236,27 @@ display strings once a response exists.
 - Computes evidence-only project indicators from tree paths.
 - Orchestrates snapshots and records optional-collection failures as
   `collectionWarnings`.
+- Provides secure, bounded Git blob text retrieval (`fetchGitBlobText`) used by
+  the Dependency Intelligence package adapter: fixed `/git/blobs/{sha}` route,
+  no cache, strict base64/UTF-8 validation, size/SHA checks, and no raw content
+  in failures or logs.
+
+### `packages/dependencies`
+
+- Bounded discovery, collection, and parsers for four exact manifest basenames:
+  `package.json`, `composer.json`, `go.mod`, and `requirements.txt`.
+- Exposes `DependencyIntelligenceDTO` collection through
+  `collectDependencyManifests`, with injected blob-text retrieval,
+  deterministic ordering, parser/collection limits, null/lower-bound/truncation
+  semantics, and safe bounded diagnostics.
+- Depends only on `@repopulse/github` (blob-text adapter/types) and
+  `@repopulse/shared`; performs no network/filesystem/DOM access in parser or
+  collection logic and does not import scoring, comparison, history, or apps
+  (C1).
+- Current collector discovers only supported basenames and does not emit the
+  schema-supported `unsupported` status (C2); it is not part of scoring,
+  snapshots, or history/trends. The dashboard only renders its DTO through the
+  dedicated Dependency Intelligence section.
 
 ### `packages/core`
 
@@ -241,7 +317,7 @@ display strings once a response exists.
 - Base URL restricted to `https://api.github.com`; path builders reject
   traversal, query strings, fragments, and cross-origin URLs.
 - Headers: `Accept: application/vnd.github+json`,
-  `X-GitHub-Api-Version: 2022-11-28`, a `RepoPulse/0.5.0` user agent, and an
+  `X-GitHub-Api-Version: 2022-11-28`, a `RepoPulse/0.6.0` user agent, and an
   optional `Authorization: Bearer <token>`.
 - Responses are capped at 5 MiB and JSON is validated before use.
 
@@ -273,7 +349,11 @@ display strings once a response exists.
   empty fallbacks.
 - Commit and contributor truncation and tree truncation are reported as
   warnings.
-- File contents and avatars are never downloaded.
+- Snapshot ingestion does not download file contents or avatars. Separately,
+  Dependency Intelligence retrieves only selected supported manifest blobs
+  through the bounded Git Blobs endpoint described in
+  [docs/dependency-intelligence.md](docs/dependency-intelligence.md); avatars
+  are never downloaded.
 
 ## 6. Scoring engine design
 
@@ -344,6 +424,7 @@ Exact formulas, labels, and examples live in
 | SSRF | Only fixed GitHub API paths on `https://api.github.com` are requested. No user-supplied URL is fetched. |
 | Errors | API returns structured JSON errors without stack traces, internal messages, or secrets. |
 | Filesystem | CLI output paths are resolved and written with `wx` unless `--force`; NUL bytes are rejected. |
+| Dependency blobs | Selected manifest blobs are fetched only through fixed Git Blobs routes, never cached as raw content, validated as bounded UTF-8/base64 with size/SHA checks, and never returned or logged raw. Credential-bearing URI-like values are omitted with diagnostics; control characters are sanitized. |
 | Git | No secrets in commits; no automatic commits or pushes. |
 
 ## 8. Error handling and validation
@@ -381,11 +462,15 @@ Exact formulas, labels, and examples live in
 ## 10. RTL and internationalization
 
 - Use logical CSS properties (`margin-inline`, `padding-block`,
-  `border-inline-start`) rather than left/right.
-- Keep copy in HTML/TS separate from layout so locale bundles can replace it.
-- The document sets `dir="ltr"` today; a future locale switch will set
-  `dir="rtl"` on `<html>` without structural changes.
-- Persian/Arabic font and locale strings are not included yet.
+  `border-inline-start`) rather than left/right where layout direction matters.
+- Centralized Persian (`fa`, RTL default) and English (`en`, LTR) dictionaries
+  live in `apps/web/src/i18n/translations.ts`; components contain no hardcoded
+  localized strings or colors.
+- Persisted locale/theme preferences update `<html>` `lang`, `dir`, and
+  `data-theme` without recreating dashboard components or clearing inputs/results.
+- Dynamic identifiers, paths, constraints, and other mixed-direction text use
+  `dir="auto"`/`dir="ltr"` with bidi isolation so English tokens remain readable
+  inside Persian RTL layouts while long values wrap safely.
 
 ## 11. Compatibility and constraints
 

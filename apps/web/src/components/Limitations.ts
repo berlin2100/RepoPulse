@@ -3,6 +3,7 @@
  */
 
 import { getTranslations } from "../i18n/translations";
+import { escapeHtml } from "../utils/helpers";
 import type { RepositoryIntelligenceReportDTO } from "@repopulse/shared";
 
 export interface LimitationsProps {
@@ -23,7 +24,7 @@ export function Limitations({ report, locale = "fa" }: LimitationsProps): HTMLEl
   }
 
   const items = report.limitations.map((limitation) => `
-    <li>${limitation}</li>
+    <li><span class="bidi-isolate" dir="auto">${escapeHtml(limitation)}</span></li>
   `).join("");
 
   section.innerHTML = `

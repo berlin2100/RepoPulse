@@ -1,0 +1,9 @@
+# Runtime requirements fixture
+requests>=2.31,<3
+flask[async]
+django==4.2.0
+click~=8.1
+urllib3!=1.26.0
+idna<=3.7
+typing-extensions>=4.0 # inline comment
+six

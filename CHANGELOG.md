@@ -11,6 +11,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - PWA installability and offline mode (Phase 6)
 
+## [0.6.0] — 2026-12-17
+
+### Added
+
+- **Phase 5.6.1: Dependency Intelligence**
+- `@repopulse/dependencies` package with bounded discovery, collection, and
+  parsers for four exact manifest basenames: `package.json` (`package-json`),
+  `composer.json` (`composer-json`), `go.mod` (`go-mod`), and
+  `requirements.txt` (`requirements-txt`). Declarations are bounded declarative
+  constraints, never installed/resolved versions, vulnerabilities, or risk
+  scores.
+- Deterministic manifest discovery and ordering, parser/collection limits
+  (256 KiB input/manifest, 2 MiB combined, 10,000 lines, 2,048-character lines,
+  20,000 Go tokens, 1,000 retained manifests, 20 fetched manifests, 2,000
+  declarations/manifest, 5,000 total declarations, 50 diagnostics/manifest, 100
+  warnings), explicit null/lower-bound/truncation semantics, and safe diagnostics.
+- Shared `DependencyIntelligenceDTO` contract (`schemaVersion: "1.0"`), inventory
+  statuses (`present`, `missing`, `unavailable`), and manifest analysis statuses
+  (`parsed`, `partial`, `unsupported`, `unavailable`, `too_large`, `invalid`,
+  `not_analyzed`). The current collector discovers only the four supported
+  basenames and does not emit `unsupported` records; the status remains
+  schema-supported for contract compatibility.
+- Secure Git Blobs text retrieval (`GET /repos/{owner}/{repo}/git/blobs/{sha}`)
+  using the existing GitHub client with no blob caching, strict base64/UTF-8
+  validation, SHA/size verification, and bounded decoded bytes. Raw manifest
+  content is never returned in DTOs or error messages; credential-bearing URI-like
+  values are omitted with diagnostics and control characters are sanitized.
+- `POST /api/dependencies` API endpoint returning `DependencyIntelligenceDTO`
+  with the existing JSON request validation, 16 KiB body limit, safe error
+  mapping, and no history persistence.
+- `repopulse dependencies <owner/repository>` CLI command with `--json`,
+  `--output <path>`, `--force`, and `--help`. The default command calls
+  `POST <API_BASE_URL>/api/dependencies` and requires the API server; it does
+  not replace this transport with direct package composition.
+- Dashboard **Dependency Intelligence** section (`DependencySection.ts`):
+  `ApiClient.dependencies()` calls `POST /api/dependencies` with strict runtime
+  validation (`isDependencyIntelligenceDTO`), rendered as bounded declarative
+  manifest evidence with loading/success/empty/error states, Persian/English
+  localized labels, RTL/LTR bidi isolation, responsive theme-token styling,
+  accessible controls/status regions, locale-preserving updates, and disposal.
+  It remains separate from scoring, comparison, history/trends, and does not
+  derive dependency versions, risk scores, or persistence.
+- Documentation: `docs/dependency-intelligence.md` and reconciled updates to
+  README, ARCHITECTURE, ROADMAP, CHANGELOG, GitHub API, data model, intelligence
+  model, web/API integration, dashboard, and historical-intelligence docs.
+- Version bump to `0.6.0` and `CURRENT_PHASE = 5`: `PROJECT_VERSION` and all
+  workspace package versions are `0.6.0`; `/health` reports `0.6.0` / phase `5`.
+- Release preparation: corrected `GITHUB_TOKEN` boundary documentation to state
+  that only trusted API server and CLI processes read it (browser code never
+  reads, receives, or bundles it), and updated the README previously verified
+  test baseline.
+
 ## [0.5.0] — 2026-12-10
 
 ### Added

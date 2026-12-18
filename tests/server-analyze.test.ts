@@ -10,6 +10,7 @@ import {
 import type { RepositorySnapshotDTO } from "@repopulse/shared";
 import { createApp, type AnalyzeService } from "@repopulse/server";
 import { buildSnapshot } from "./helpers/github";
+import { localRequest } from "./helpers/local-request";
 
 function analyzeRequest(body: string, method = "POST"): Request {
   const init: RequestInit = {
@@ -17,7 +18,7 @@ function analyzeRequest(body: string, method = "POST"): Request {
     headers: { "content-type": "application/json" },
   };
   if (method !== "GET") init.body = body;
-  return new Request("http://localhost/api/analyze", init);
+  return localRequest("http://localhost/api/analyze", init);
 }
 
 function serviceReturning(

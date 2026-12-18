@@ -37,14 +37,307 @@ import {
   validateComparisonRepositories,
 } from "@repopulse/comparison";
 import {
+  computeRepositoryTrends,
   createHistoryStore,
   defaultHistoryDirectory,
   HistoryIdentifierError,
   HistoryQueryError,
   type HistoryStore,
 } from "@repopulse/history";
+import {
+  createGitHubDependencyServiceFromEnv,
+  type DependencyService,
+} from "./dependency-service";
+
+export {
+  GitHubDependencyService,
+  createGitHubDependencyService,
+  createGitHubDependencyServiceFromEnv,
+  type DependencyService,
+  type GitHubDependencyServiceFactoryOverrides,
+  type GitHubDependencyServiceOptions,
+} from "./dependency-service";
 
 const DEFAULT_MAX_BODY_BYTES = 16 * 1024;
+
+/**
+ * Baseline security headers for all API responses.
+ *
+ * The API serves JSON, so it intentionally does not attach the web shell's
+ * document CSP. The development web server attaches a
+ * `Content-Security-Policy-Report-Only` policy to HTML documents only.
+ * Production CSP delivery remains unconfigured and out of scope; no CSP
+ * enforcement is claimed.
+ */
+export function securityHeaders(): Record<string, string> {
+  return {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+  };
+}
+
+const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "::1"]);
+
+function normalizeHostname(name: string): string {
+  const lower = name.trim().toLowerCase();
+  if (lower.startsWith("[") && lower.endsWith("]")) {
+    return lower.slice(1, -1);
+  }
+  return lower;
+}
+
+interface RequestAuthority {
+  hostname: string;
+  port: string;
+}
+
+type HostValidation =
+  | { ok: true; authority: RequestAuthority }
+  | { ok: false; response: Response };
+
+/**
+ * Parse a raw `Host` header into a normalized hostname and optional port.
+ *
+ * Returns `null` for missing, empty, duplicate (Bun exposes duplicates as
+ * `"a, b"`), or syntactically malformed values. A syntactically valid but
+ * disallowed hostname is handled separately so it can return 403 rather than
+ * 400.
+ */
+function parseHostHeader(host: string): RequestAuthority | null {
+  const trimmed = host.trim();
+  if (trimmed === "" || trimmed.includes(",")) return null;
+  if (/[\s/\\@?#%]/.test(trimmed)) return null;
+
+  let hostname: string;
+  let port = "";
+
+  if (trimmed.startsWith("[")) {
+    const end = trimmed.indexOf("]");
+    if (end === -1) return null;
+    hostname = trimmed.slice(1, end).toLowerCase();
+    if (!/^[0-9a-f:.]+$/i.test(hostname)) return null;
+    const rest = trimmed.slice(end + 1);
+    if (rest !== "") {
+      if (!rest.startsWith(":")) return null;
+      port = rest.slice(1);
+      if (port === "" || !/^\d+$/.test(port)) return null;
+    }
+    try {
+      new URL(`http://[${hostname}]/`);
+    } catch {
+      return null;
+    }
+  } else {
+    const firstColon = trimmed.indexOf(":");
+    const lastColon = trimmed.lastIndexOf(":");
+    if (firstColon !== lastColon) return null;
+    if (firstColon === -1) {
+      hostname = trimmed.toLowerCase();
+    } else {
+      hostname = trimmed.slice(0, firstColon).toLowerCase();
+      port = trimmed.slice(firstColon + 1);
+      if (port === "" || !/^\d+$/.test(port)) return null;
+    }
+    if (hostname === "") return null;
+    if (!/^[a-z0-9._-]+$/i.test(hostname)) return null;
+  }
+
+  if (port !== "") {
+    const numeric = Number(port);
+    if (!Number.isInteger(numeric) || numeric < 0 || numeric > 65535) {
+      return null;
+    }
+  }
+
+  return { hostname, port };
+}
+
+/** Validate the request `Host` before any URL parsing or route handling. */
+function validateRequestHost(
+  request: Request,
+  allowed: ReadonlySet<string>,
+): HostValidation {
+  const host = request.headers.get("host");
+  if (host === null) {
+    return {
+      ok: false,
+      response: errorResponse(
+        400,
+        "invalid_host",
+        "The request Host is missing or malformed.",
+      ),
+    };
+  }
+
+  const authority = parseHostHeader(host);
+  if (authority === null) {
+    return {
+      ok: false,
+      response: errorResponse(
+        400,
+        "invalid_host",
+        "The request Host is missing or malformed.",
+      ),
+    };
+  }
+
+  if (!allowed.has(authority.hostname)) {
+    return {
+      ok: false,
+      response: errorResponse(
+        403,
+        "host_not_allowed",
+        "The request Host is not allowed.",
+      ),
+    };
+  }
+
+  return { ok: true, authority };
+}
+
+/** Allowed Host names: loopback plus comma-separated `REPOPULSE_ALLOWED_HOSTS`. */
+function allowedHostnames(
+  env: Readonly<Record<string, string | undefined>>,
+): Set<string> {
+  const allowed = new Set(LOOPBACK_HOSTNAMES);
+  const configured = env.REPOPULSE_ALLOWED_HOSTS;
+  if (typeof configured === "string") {
+    for (const entry of configured.split(",")) {
+      const name = normalizeHostname(entry);
+      if (name !== "") allowed.add(name);
+    }
+  }
+  return allowed;
+}
+
+interface RequestContext {
+  url: URL;
+  protocol: string;
+  hostname: string;
+  port: string;
+  origin: string;
+}
+
+/**
+ * Build the trusted request context from the validated Host authority.
+ *
+ * The request origin used for Origin/Fetch Metadata comparisons is derived
+ * from the validated Host, not from a potentially mismatched absolute URL.
+ * Returns `null` when the request target is not a parseable HTTP(S) URL.
+ */
+function buildRequestContext(
+  request: Request,
+  authority: RequestAuthority,
+): RequestContext | null {
+  let url: URL;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+
+  const hostLiteral = authority.hostname.includes(":")
+    ? `[${authority.hostname}]`
+    : authority.hostname;
+  const portSuffix = authority.port === "" ? "" : `:${authority.port}`;
+
+  let authorityUrl: URL;
+  try {
+    authorityUrl = new URL(`${url.protocol}//${hostLiteral}${portSuffix}/`);
+  } catch {
+    return null;
+  }
+
+  return {
+    url,
+    protocol: url.protocol,
+    hostname: normalizeHostname(authorityUrl.hostname),
+    port: authorityUrl.port,
+    origin: authorityUrl.origin,
+  };
+}
+
+/**
+ * Parse an `Origin` header without relying on normalized properties alone.
+ *
+ * A valid serialized Origin is scheme://host[:port] with no user information,
+ * path, query, or fragment. URL parsing would silently discard userinfo and
+ * path components, so those are rejected from the original value instead.
+ */
+function parseOriginHeader(origin: string): URL | null {
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  if (url.username !== "" || url.password !== "") return null;
+  if (url.pathname !== "/" || url.search !== "" || url.hash !== "") return null;
+  return url;
+}
+
+/**
+ * Reject an explicitly cross-origin browser request.
+ *
+ * - `Sec-Fetch-Site: cross-site` is definitive browser evidence and is
+ *   rejected for every route and method, including GET.
+ * - A supplied `Origin` must match the exact request origin. A narrow loopback
+ *   alias is allowed only when scheme, hostname, and normalized port match.
+ * - A missing `Origin` is treated as a non-browser caller (CLI/proxy) and is
+ *   allowed, but never assumed trusted.
+ */
+function rejectCrossOrigin(
+  request: Request,
+  context: RequestContext,
+): Response | null {
+  const secFetchSite = request.headers.get("sec-fetch-site");
+  if (secFetchSite === "cross-site") {
+    return errorResponse(
+      403,
+      "cross_origin_rejected",
+      "Cross-site requests are not allowed.",
+    );
+  }
+
+  const origin = request.headers.get("origin");
+  if (origin === null) return null;
+
+  const originUrl = parseOriginHeader(origin);
+  if (originUrl === null) {
+    return errorResponse(
+      403,
+      "cross_origin_rejected",
+      "The request Origin is invalid.",
+    );
+  }
+
+  if (originUrl.origin === context.origin) return null;
+
+  const sameLoopback =
+    originUrl.protocol === context.protocol &&
+    LOOPBACK_HOSTNAMES.has(normalizeHostname(originUrl.hostname)) &&
+    LOOPBACK_HOSTNAMES.has(context.hostname) &&
+    originUrl.port === context.port;
+  if (sameLoopback) return null;
+
+  return errorResponse(
+    403,
+    "cross_origin_rejected",
+    "Cross-origin requests are not allowed for this endpoint.",
+  );
+}
+
+/** Require `application/json`, allowing parameters such as `; charset=utf-8`. */
+function isJsonContentType(request: Request): boolean {
+  const header = request.headers.get("content-type");
+  if (header === null) return false;
+  const mediaType = header.split(";")[0]?.trim().toLowerCase();
+  return mediaType === "application/json";
+}
 
 export interface AnalyzeService {
   analyze(ref: RepositoryRef): Promise<RepositorySnapshotDTO>;
@@ -57,6 +350,7 @@ export interface ScoreService {
 export interface AppOptions {
   service?: AnalyzeService;
   scoreService?: ScoreService;
+  dependencyService?: DependencyService;
   /** Explicit store; when omitted, default-run persistence is used. */
   historyStore?: HistoryStore;
   maxBodyBytes?: number;
@@ -81,6 +375,7 @@ function json(body: unknown, options: JsonOptions = {}): Response {
     status: options.status ?? 200,
     headers: {
       "Cache-Control": "no-store",
+      ...securityHeaders(),
       ...options.headers,
     },
   });
@@ -397,6 +692,48 @@ function parseHistoryPath(
   }
 }
 
+function parseTrendsPath(
+  pathname: string,
+): { ok: true; fullName: string } | { ok: false; response: Response } {
+  const prefix = "/api/trends/";
+  const rest = pathname.slice(prefix.length);
+  const segments = rest.split("/");
+
+  if (segments.length !== 2 || segments.some((segment) => segment.length === 0)) {
+    return {
+      ok: false,
+      response: errorResponse(
+        404,
+        "not_found",
+        `No route for GET ${pathname}`,
+      ),
+    };
+  }
+
+  let owner: string;
+  let name: string;
+  try {
+    owner = decodeURIComponent(segments[0] ?? "");
+    name = decodeURIComponent(segments[1] ?? "");
+  } catch {
+    return {
+      ok: false,
+      response: errorResponse(
+        400,
+        "invalid_repository",
+        "Repository identifier could not be decoded.",
+      ),
+    };
+  }
+
+  try {
+    const ref = parseRepositoryInput(`${owner}/${name}`);
+    return { ok: true, fullName: ref.fullName };
+  } catch (error) {
+    return { ok: false, response: mapServiceError(error) };
+  }
+}
+
 function emptyHistoryResponse(
   fullName: string,
   query: RepositoryHistoryQueryDTO,
@@ -422,6 +759,7 @@ function emptyHistoryResponse(
  * - POST /api/score (also records score history when persistence is enabled)
  * - POST /api/compare
  * - GET /api/history/:owner/:repo
+ * - POST /api/dependencies
  *
  * Services are injectable so route behavior can be tested offline.
  */
@@ -429,25 +767,32 @@ export function createApp(options: AppOptions = {}): {
   fetch(request: Request): Promise<Response>;
 } {
   const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
+  const env = options.env ?? process.env;
+  const allowedHosts = allowedHostnames(env);
   const service =
     options.service ??
-    createGitHubIngestionFromEnv(options.env ?? process.env);
+    createGitHubIngestionFromEnv(env);
   const scoreService: ScoreService =
     options.scoreService ?? {
       score: async (ref) =>
         scoreRepository(
           await service.analyze(ref),
-          scoringOptionsFromEnv(options.env ?? process.env),
+          scoringOptionsFromEnv(env),
         ),
     };
+  const dependencyService: DependencyService =
+    options.dependencyService ??
+    createGitHubDependencyServiceFromEnv(env);
 
   // Persist history for normal server runs. When tests inject a service but no
   // store, avoid touching the real `data/` directory.
   const historyStore: HistoryStore | null =
     options.historyStore ??
-    (options.service === undefined && options.scoreService === undefined
+    (options.service === undefined &&
+    options.scoreService === undefined &&
+    options.dependencyService === undefined
       ? createHistoryStore({
-          directory: defaultHistoryDirectory(options.env ?? process.env),
+          directory: defaultHistoryDirectory(env),
         })
       : null);
 
@@ -466,6 +811,17 @@ export function createApp(options: AppOptions = {}): {
           "method_not_allowed",
           "Use POST for this endpoint.",
           { headers: { Allow: "POST" } },
+        ),
+      };
+    }
+
+    if (!isJsonContentType(request)) {
+      return {
+        ok: false,
+        response: errorResponse(
+          415,
+          "unsupported_media_type",
+          'Request body must use "application/json".',
         ),
       };
     }
@@ -545,9 +901,25 @@ export function createApp(options: AppOptions = {}): {
     try {
       const report = await scoreService.score(parsed.ref);
       if (historyStore !== null) {
-        await historyStore.saveReport(report).catch(() => undefined);
+        await historyStore.saveReport(report).catch((error) => {
+          const repoId = report.repository.fullName;
+          const code = error instanceof Error ? error.name : "unknown_error";
+          console.warn(`[history] failed to persist score for ${repoId}: ${code}`);
+        });
       }
       return json(report);
+    } catch (error) {
+      return mapServiceError(error);
+    }
+  }
+
+  async function handleDependencies(request: Request): Promise<Response> {
+    const parsed = await parseRepositoryRequest(request);
+    if (!parsed.ok) return parsed.response;
+
+    try {
+      const dependencies = await dependencyService.collect(parsed.ref);
+      return json(dependencies);
     } catch (error) {
       return mapServiceError(error);
     }
@@ -558,6 +930,14 @@ export function createApp(options: AppOptions = {}): {
       return errorResponse(405, "method_not_allowed", "Use POST for this endpoint.", {
         headers: { Allow: "POST" },
       });
+    }
+
+    if (!isJsonContentType(request)) {
+      return errorResponse(
+        415,
+        "unsupported_media_type",
+        'Request body must use "application/json".',
+      );
     }
 
     let text: string;
@@ -626,7 +1006,11 @@ export function createApp(options: AppOptions = {}): {
               onReport: async (
                 report: RepositoryIntelligenceReportDTO,
               ): Promise<void> => {
-                await store.saveReport(report).catch(() => undefined);
+                await store.saveReport(report).catch((error) => {
+                  const repoId = report.repository.fullName;
+                  const code = error instanceof Error ? error.name : "unknown_error";
+                  console.warn(`[history] failed to persist score for ${repoId}: ${code}`);
+                });
               },
             }
           : {}),
@@ -637,14 +1021,17 @@ export function createApp(options: AppOptions = {}): {
     }
   }
 
-  async function handleHistory(request: Request): Promise<Response> {
+  async function handleHistory(
+    request: Request,
+    context: RequestContext,
+  ): Promise<Response> {
     if (request.method !== "GET") {
       return errorResponse(405, "method_not_allowed", "Use GET for this endpoint.", {
         headers: { Allow: "GET" },
       });
     }
 
-    const url = new URL(request.url);
+    const url = context.url;
     const parsedPath = parseHistoryPath(url.pathname);
     if (!parsedPath.ok) return parsedPath.response;
 
@@ -672,42 +1059,124 @@ export function createApp(options: AppOptions = {}): {
     }
   }
 
+  async function handleTrends(
+    request: Request,
+    context: RequestContext,
+  ): Promise<Response> {
+    if (request.method !== "GET") {
+      return errorResponse(405, "method_not_allowed", "Use GET for this endpoint.", {
+        headers: { Allow: "GET" },
+      });
+    }
+    const url = context.url;
+    const parsedPath = parseTrendsPath(url.pathname);
+    if (!parsedPath.ok) return parsedPath.response;
+
+    try {
+      if (historyStore === null) {
+        const trends = computeRepositoryTrends(parsedPath.fullName, null, [], new Date().toISOString(), [
+          "History storage is not configured on this server.",
+        ]);
+        return json(trends);
+      }
+      const history = await historyStore.list(parsedPath.fullName, { limit: HISTORY_MAX_LIMIT });
+      const trends = computeRepositoryTrends(
+        history.repository.fullName,
+        history.repository.htmlUrl,
+        history.records,
+        new Date().toISOString(),
+        history.warnings,
+      );
+      return json(trends);
+    } catch (error) {
+      if (error instanceof HistoryIdentifierError) {
+        return errorResponse(400, "invalid_repository", error.message);
+      }
+      if (error instanceof HistoryQueryError) {
+        return errorResponse(400, "invalid_query", error.message);
+      }
+      return errorResponse(500, "internal_error", "An unexpected server error occurred.");
+    }
+  }
+
   return {
     async fetch(request: Request): Promise<Response> {
-      const { pathname } = new URL(request.url);
+      try {
+        const hostValidation = validateRequestHost(request, allowedHosts);
+        if (!hostValidation.ok) return hostValidation.response;
 
-      if (pathname === "/health") {
-        return json({
-          name: PROJECT_NAME,
-          version: PROJECT_VERSION,
-          phase: CURRENT_PHASE,
-          status: "ok",
-        });
+        const context = buildRequestContext(
+          request,
+          hostValidation.authority,
+        );
+        if (context === null) {
+          return errorResponse(
+            400,
+            "invalid_request",
+            "The request URL is malformed.",
+          );
+        }
+
+        const originRejection = rejectCrossOrigin(request, context);
+        if (originRejection !== null) return originRejection;
+
+        const { pathname } = context.url;
+
+        if (pathname === "/health") {
+          return json({
+            name: PROJECT_NAME,
+            version: PROJECT_VERSION,
+            phase: CURRENT_PHASE,
+            status: "ok",
+          });
+        }
+
+        if (pathname === "/api/analyze") {
+          return await handleAnalyze(request);
+        }
+
+        if (pathname === "/api/score") {
+          return await handleScore(request);
+        }
+
+        if (pathname === "/api/dependencies") {
+          return await handleDependencies(request);
+        }
+
+        if (pathname === "/api/compare") {
+          return await handleCompare(request);
+        }
+
+        if (
+          pathname === "/api/history" ||
+          pathname.startsWith("/api/history/")
+        ) {
+          return await handleHistory(request, context);
+        }
+
+        if (pathname.startsWith("/api/trends/")) {
+          return await handleTrends(request, context);
+        }
+
+        return json(
+          {
+            error: "not_found",
+            message: `No route for ${request.method} ${pathname}`,
+          },
+          { status: 404 },
+        );
+      } catch (error) {
+        console.error(
+          `[server] unexpected request failure: ${
+            error instanceof Error ? error.name : "unknown_error"
+          }`,
+        );
+        return errorResponse(
+          500,
+          "internal_error",
+          "An unexpected server error occurred.",
+        );
       }
-
-      if (pathname === "/api/analyze") {
-        return handleAnalyze(request);
-      }
-
-      if (pathname === "/api/score") {
-        return handleScore(request);
-      }
-
-      if (pathname === "/api/compare") {
-        return handleCompare(request);
-      }
-
-      if (pathname === "/api/history" || pathname.startsWith("/api/history/")) {
-        return handleHistory(request);
-      }
-
-      return json(
-        {
-          error: "not_found",
-          message: `No route for ${request.method} ${pathname}`,
-        },
-        { status: 404 },
-      );
     },
   };
 }

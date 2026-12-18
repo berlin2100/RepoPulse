@@ -44,25 +44,38 @@ function resolveApiBaseUrl(value: string | undefined): string {
   return GITHUB_API_BASE_URL;
 }
 
-/**
- * Build the ingestion service from environment configuration.
- *
- * Only the server or CLI process should call this with its environment; the
- * token is never passed to browser code.
- */
-export function createGitHubIngestionFromEnv(
-  env: EnvRecord = process.env,
-  overrides: GitHubIngestionFactoryOverrides = {},
-): GitHubIngestion {
-  const token = env.GITHUB_TOKEN?.trim();
-  const cacheTtlMs = parseBoundedInt(
+function resolveCacheTtlMs(env: EnvRecord): number {
+  return parseBoundedInt(
     env.GITHUB_CACHE_TTL_MS,
     60_000,
     0,
     3_600_000,
   );
+}
 
-  const client = new GitHubClient({
+/**
+ * Resolve the bounded file-tree entry limit from environment configuration.
+ * Shared by tree-consuming services so limits stay consistent.
+ */
+export function resolveGitHubTreeEntryLimit(
+  env: EnvRecord = process.env,
+): number {
+  return parseBoundedInt(env.GITHUB_MAX_TREE_ENTRIES, 5_000, 100, 20_000);
+}
+
+/**
+ * Build a GitHub client from environment configuration.
+ *
+ * Only server-side or CLI code should call this with its environment; the
+ * token is never passed to browser code.
+ */
+export function createGitHubClientFromEnv(
+  env: EnvRecord = process.env,
+  overrides: GitHubIngestionFactoryOverrides = {},
+): GitHubClient {
+  const token = env.GITHUB_TOKEN?.trim();
+
+  return new GitHubClient({
     apiBaseUrl: resolveApiBaseUrl(env.GITHUB_API_BASE_URL),
     requestTimeoutMs: parseBoundedInt(
       env.GITHUB_REQUEST_TIMEOUT_MS,
@@ -77,10 +90,24 @@ export function createGitHubIngestionFromEnv(
       1,
       10,
     ),
-    cacheTtlMs,
+    cacheTtlMs: resolveCacheTtlMs(env),
     ...(token !== undefined && token.length > 0 ? { token } : {}),
     ...(overrides.fetch !== undefined ? { fetch: overrides.fetch } : {}),
   });
+}
+
+/**
+ * Build the ingestion service from environment configuration.
+ *
+ * Only the server or CLI process should call this with its environment; the
+ * token is never passed to browser code.
+ */
+export function createGitHubIngestionFromEnv(
+  env: EnvRecord = process.env,
+  overrides: GitHubIngestionFactoryOverrides = {},
+): GitHubIngestion {
+  const cacheTtlMs = resolveCacheTtlMs(env);
+  const client = createGitHubClientFromEnv(env, overrides);
 
   return new GitHubIngestion({
     client,
@@ -98,11 +125,6 @@ export function createGitHubIngestionFromEnv(
       1,
       1_000,
     ),
-    maxTreeEntries: parseBoundedInt(
-      env.GITHUB_MAX_TREE_ENTRIES,
-      5_000,
-      100,
-      20_000,
-    ),
+    maxTreeEntries: resolveGitHubTreeEntryLimit(env),
   });
 }

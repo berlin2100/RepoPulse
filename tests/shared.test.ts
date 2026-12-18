@@ -13,9 +13,9 @@ import {
 describe("shared identity", () => {
   test("exposes the project identity", () => {
     expect(PROJECT_NAME).toBe("RepoPulse");
-    expect(PROJECT_VERSION).toBe("0.5.0");
+    expect(PROJECT_VERSION).toBe("0.6.0");
     expect(PROJECT_DESCRIPTION).toContain("GitHub");
-    expect(CURRENT_PHASE).toBe(4);
+    expect(CURRENT_PHASE).toBe(5);
     expect(SNAPSHOT_SCHEMA_VERSION).toBe("1.0");
   });
 });

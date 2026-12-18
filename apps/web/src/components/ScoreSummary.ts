@@ -4,7 +4,7 @@
 
 import { getTranslations } from "../i18n/translations";
 import { createOverallScoreGauge, createCoverageConfidenceBars } from "../charts";
-import { formatDate } from "../utils/helpers";
+import { escapeHtml, formatDate, safeHttpUrl } from "../utils/helpers";
 import type { RepositoryIntelligenceReportDTO } from "@repopulse/shared";
 
 export interface ScoreSummaryProps {
@@ -32,15 +32,21 @@ export function ScoreSummary({ report, locale = "fa" }: ScoreSummaryProps): HTML
   // minimum; do not duplicate that threshold in the browser.
   const hasLowCoverage = report.scoreLabel === "insufficient" && report.overallScore !== null;
 
+  const repoUrl = safeHttpUrl(report.repository.htmlUrl);
+  const repoName = escapeHtml(report.repository.fullName);
+  const repoLink = repoUrl === null
+    ? `<span class="repo-name" dir="ltr">${repoName}</span>`
+    : `<a href="${escapeHtml(repoUrl)}" target="_blank" rel="noopener noreferrer" class="repo-name" dir="ltr">${repoName}</a>`;
+
   section.innerHTML = `
     <div class="score-header">
       <div class="repository-info">
         <h2>${t.score.repository}</h2>
-        <a href="${report.repository.htmlUrl}" target="_blank" rel="noopener noreferrer" class="repo-name" dir="ltr">${report.repository.fullName}</a>
-        ${report.repository.description ? `<p class="repo-description">${report.repository.description}</p>` : ""}
+        ${repoLink}
+        ${report.repository.description ? `<p class="repo-description" dir="auto">${escapeHtml(report.repository.description)}</p>` : ""}
         <div class="repo-meta">
-          ${report.repository.mainLanguage ? `<span class="meta-item"><strong>${t.score.language}:</strong> ${report.repository.mainLanguage}</span>` : ""}
-          <span class="meta-item"><strong>${t.score.analyzedAt}:</strong> ${formatDate(report.analyzedAt)}</span>
+          ${report.repository.mainLanguage ? `<span class="meta-item"><strong>${t.score.language}:</strong> <bdi class="bidi-isolate" dir="auto">${escapeHtml(report.repository.mainLanguage)}</bdi></span>` : ""}
+          <span class="meta-item"><strong>${t.score.analyzedAt}:</strong> <bdi class="bidi-isolate" dir="auto">${escapeHtml(formatDate(report.analyzedAt, locale))}</bdi></span>
         </div>
       </div>
       <div class="score-gauge-container">

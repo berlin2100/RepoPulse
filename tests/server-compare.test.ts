@@ -18,6 +18,7 @@ import {
 } from "@repopulse/server";
 import { createHistoryStore, type HistoryStore } from "@repopulse/history";
 import { makeReport } from "./helpers/reports";
+import { localRequest } from "./helpers/local-request";
 
 const directories: string[] = [];
 
@@ -40,7 +41,7 @@ function compareRequest(body: string, method = "POST"): Request {
     headers: { "content-type": "application/json" },
   };
   if (method !== "GET") init.body = body;
-  return new Request("http://localhost/api/compare", init);
+  return localRequest("http://localhost/api/compare", init);
 }
 
 function serviceFrom(
@@ -260,10 +261,79 @@ describe("POST /api/compare — history persistence", () => {
   });
 });
 
+describe("POST /api/compare — history persistence failure observability", () => {
+  test("logs a warning when history store saveReport rejects but returns 200", async () => {
+    const originalWarn = console.warn;
+    const warns: string[] = [];
+    console.warn = (...args) => warns.push(args.join(" "));
+
+    try {
+      const failingStore = {
+        saveReport: async () => {
+          throw new Error("disk full");
+        },
+      };
+
+      const reports: Record<string, RepositoryIntelligenceReportDTO> = {
+        "acme/one": makeReport("acme/one", { overallScore: 70, coverage: 90 }),
+        "acme/two": makeReport("acme/two", { overallScore: 80, coverage: 90 }),
+      };
+
+      const app = createApp({
+        scoreService: serviceFrom(reports),
+        historyStore: failingStore as unknown as import("@repopulse/history").HistoryStore,
+      });
+
+      const response = await app.fetch(
+        compareRequest(JSON.stringify({ repositories: ["acme/one", "acme/two"] })),
+      );
+
+      expect(response.status).toBe(200);
+      expect(warns.length).toBeGreaterThan(0);
+      expect(warns.some((w) => w.includes("[history] failed to persist score for acme/one"))).toBe(true);
+    } finally {
+      console.warn = originalWarn;
+    }
+  });
+
+  test("does not leak secrets in history persistence warning", async () => {
+    const secret = "ghp_super_secret_value";
+    const originalWarn = console.warn;
+    const warns: string[] = [];
+    console.warn = (...args) => warns.push(args.join(" "));
+
+    try {
+      const failingStore = {
+        saveReport: async () => {
+          throw new Error(`disk full ${secret}`);
+        },
+      };
+
+      const app = createApp({
+        env: { GITHUB_TOKEN: secret },
+        scoreService: {
+          score: async (ref) => makeReport(ref.fullName, { overallScore: 80, coverage: 90 }),
+        },
+        historyStore: failingStore as unknown as import("@repopulse/history").HistoryStore,
+      });
+
+      const response = await app.fetch(
+        compareRequest(JSON.stringify({ repositories: ["acme/one", "acme/two"] })),
+      );
+
+      expect(response.status).toBe(200);
+      const warnText = warns.join("\n");
+      expect(warnText).not.toContain(secret);
+    } finally {
+      console.warn = originalWarn;
+    }
+  });
+});
+
 describe("comparison regression — existing endpoints still work", () => {
   test("GET /health remains available", async () => {
     const app = createApp({ scoreService: serviceFrom({}) });
-    const response = await app.fetch(new Request("http://localhost/health"));
+    const response = await app.fetch(localRequest("http://localhost/health"));
     expect(response.status).toBe(200);
     expect(((await response.json()) as { status: string }).status).toBe("ok");
   });
@@ -275,7 +345,7 @@ describe("comparison regression — existing endpoints still work", () => {
       },
     });
     const response = await app.fetch(
-      new Request("http://localhost/api/score", {
+      localRequest("http://localhost/api/score", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ repository: "acme/demo" }),

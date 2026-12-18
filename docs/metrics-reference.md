@@ -186,3 +186,19 @@ Unknown warning codes are reported but do not otherwise change scoring.
 - Contributor demographics or organization affiliation.
 - Repository age, size, or language as quality proxies.
 - Private repository data or non-GitHub sources.
+
+---
+
+## 9. Non-scoring structural inventory (Phase 5.4.1)
+
+`structure.packageRoots` is a code-quality observation, not a scoring metric.
+It inventories recognized project/package manifests in the collected file tree,
+groups them into package roots, and reports distinct roots per ecosystem. It
+does not feed any factor, risk, recommendation, coverage, or confidence
+calculation, and it does not change the model version.
+
+The observation reports structural inventory evidence only. It does not evaluate
+dependency health, vulnerability status, dependency freshness, or build success.
+It is available in current reports only; history records do not store
+code-quality observations. See `docs/intelligence-model.md` for the allow-list,
+exclusions, grouping rules, and truncation semantics.

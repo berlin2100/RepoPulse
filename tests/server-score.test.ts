@@ -16,6 +16,7 @@ import {
   type ScoreService,
 } from "@repopulse/server";
 import { buildSnapshot } from "./helpers/github";
+import { localRequest } from "./helpers/local-request";
 
 function scoreRequest(body: string, method = "POST"): Request {
   const init: RequestInit = {
@@ -23,7 +24,7 @@ function scoreRequest(body: string, method = "POST"): Request {
     headers: { "content-type": "application/json" },
   };
   if (method !== "GET") init.body = body;
-  return new Request("http://localhost/api/score", init);
+  return localRequest("http://localhost/api/score", init);
 }
 
 function scoreServiceReturning(
@@ -197,6 +198,80 @@ describe("POST /api/score — error handling", () => {
   });
 });
 
+describe("POST /api/score — history persistence failure observability", () => {
+  test("logs a warning when history store saveReport rejects but returns 200", async () => {
+    const snapshot = buildSnapshot();
+    const report = scoreRepository(snapshot);
+    const originalWarn = console.warn;
+    const warns: string[] = [];
+    console.warn = (...args) => warns.push(args.join(" "));
+
+    try {
+      const failingStore = {
+        saveReport: async () => {
+          throw new Error("disk full");
+        },
+      };
+
+      const app = createApp({
+        scoreService: scoreServiceReturning(report),
+        historyStore: failingStore as unknown as import("@repopulse/history").HistoryStore,
+      });
+
+      const response = await app.fetch(
+        localRequest("http://localhost/api/score", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ repository: "acme/demo" }),
+        }),
+      );
+
+      expect(response.status).toBe(200);
+      expect(warns.length).toBeGreaterThan(0);
+      expect(warns[0]).toContain("[history] failed to persist score for acme/demo");
+    } finally {
+      console.warn = originalWarn;
+    }
+  });
+
+  test("does not leak secrets in history persistence warning", async () => {
+    const secret = "ghp_super_secret_value";
+    const snapshot = buildSnapshot();
+    const report = scoreRepository(snapshot);
+    const originalWarn = console.warn;
+    const warns: string[] = [];
+    console.warn = (...args) => warns.push(args.join(" "));
+
+    try {
+      const failingStore = {
+        saveReport: async () => {
+          throw new Error(`disk full ${secret}`);
+        },
+      };
+
+      const app = createApp({
+        env: { GITHUB_TOKEN: secret },
+        scoreService: scoreServiceReturning(report),
+        historyStore: failingStore as unknown as import("@repopulse/history").HistoryStore,
+      });
+
+      const response = await app.fetch(
+        localRequest("http://localhost/api/score", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ repository: "acme/demo" }),
+        }),
+      );
+
+      expect(response.status).toBe(200);
+      const warnText = warns.join("\n");
+      expect(warnText).not.toContain(secret);
+    } finally {
+      console.warn = originalWarn;
+    }
+  });
+});
+
 describe("POST /api/analyze regression", () => {
   test("still returns a snapshot when scoring is configured", async () => {
     const snapshot = buildSnapshot();
@@ -205,7 +280,7 @@ describe("POST /api/analyze regression", () => {
       scoreService: scoreServiceReturning(scoreRepository(snapshot)),
     });
     const response = await app.fetch(
-      new Request("http://localhost/api/analyze", {
+      localRequest("http://localhost/api/analyze", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ repository: "acme/demo" }),

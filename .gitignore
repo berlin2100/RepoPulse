@@ -28,3 +28,6 @@ Thumbs.db
 .tmp/
 .audit-tmp/
 .tmp-phase42/
+
+# Local application data (history, caches, etc.)
+data/

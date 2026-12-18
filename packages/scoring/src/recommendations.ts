@@ -1,6 +1,7 @@
 import type {
   FactorScoreDTO,
   RecommendationPriority,
+  RecommendationSeverity,
   ScoreRecommendationDTO,
 } from "@repopulse/shared";
 import type { RepositoryMetrics } from "@repopulse/core";
@@ -13,6 +14,13 @@ const PRIORITY_RANK: Readonly<Record<RecommendationPriority, number>> = {
   low: 3,
   informational: 4,
 };
+
+function severityFromPriority(priority: RecommendationPriority): RecommendationSeverity {
+  if (priority === "critical" || priority === "high") return "high";
+  if (priority === "medium") return "medium";
+  if (priority === "low") return "low";
+  return "info";
+}
 
 interface RecommendationInput {
   id: string;
@@ -27,6 +35,7 @@ interface RecommendationInput {
 function makeRecommendation(
   input: RecommendationInput,
 ): ScoreRecommendationDTO {
+  const evidence = [...input.evidence];
   return {
     id: input.id,
     priority: input.priority,
@@ -34,7 +43,10 @@ function makeRecommendation(
     title: input.title,
     description: input.description,
     reason: input.reason,
-    evidence: [...input.evidence],
+    evidence,
+    severity: severityFromPriority(input.priority),
+    priorityRank: PRIORITY_RANK[input.priority],
+    evidenceIds: evidence.map((_, i) => `${input.id}.evidence.${i + 1}`),
   };
 }
 
@@ -613,6 +625,8 @@ export function buildRecommendations(
     const priorityDelta =
       PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
     if (priorityDelta !== 0) return priorityDelta;
+    const catDelta = a.category.localeCompare(b.category);
+    if (catDelta !== 0) return catDelta;
     return a.id.localeCompare(b.id);
   });
 }

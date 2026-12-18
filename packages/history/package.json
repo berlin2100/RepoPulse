@@ -1,6 +1,6 @@
 {
   "name": "@repopulse/history",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Versioned JSON storage for RepoPulse score history",
   "type": "module",

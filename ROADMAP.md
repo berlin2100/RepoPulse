@@ -122,6 +122,45 @@ Acceptance: comparison and history work across API, CLI, and dashboard; history 
 
 Acceptance: CLI and web produce consistent results from the same core packages.
 
+---
+
+## Phase 5.6.1 — Dependency Intelligence ✅
+
+**Goal:** bounded, declarative dependency-manifest evidence without expanding the
+scoring model or persistence layer.
+
+- [x] `@repopulse/dependencies` package with bounded parsers for four exact
+      manifest basenames: `package.json`, `composer.json`, `go.mod`, and
+      `requirements.txt`
+- [x] Deterministic discovery, parser/collection limits, declarations,
+      diagnostics, null/lower-bound/truncation semantics, and credential-bearing
+      value omission
+- [x] Secure Git Blobs retrieval adapter over `@repopulse/github` with bounded
+      UTF-8/base64 decoding and no raw content in responses or logs
+- [x] `POST /api/dependencies` returning the versioned
+      `DependencyIntelligenceDTO` (`schemaVersion: "1.0"`)
+- [x] `repopulse dependencies` CLI command using the HTTP API by default
+      (`API_BASE_URL`, requires the API server), with `--json`, `--output`,
+      `--force`, and `--help`
+- [x] Offline tests for parsers, collection, API, and CLI
+- [x] Documentation: `docs/dependency-intelligence.md`, plus reconciled
+      architecture, API, data-model, security, roadmap, and changelog docs
+- [x] Explicitly separate from scoring, snapshots, comparison, history, trends,
+      and dependency risk scoring; rendered only in its own declarative
+      dashboard section
+- [x] Dependency Intelligence dashboard integration — dedicated
+      `DependencySection` using `ApiClient.dependencies()` and strict runtime
+      validation, with loading/success/empty/error states, Persian/English
+      translations, RTL/LTR handling, responsive theme-token styling, accessible
+      controls, and offline regression tests
+- [x] Runtime version/phase metadata aligned to `0.6.0` / `CURRENT_PHASE = 5`
+      (completed in Phase 5.6.1.10 release preparation)
+
+Acceptance: `POST /api/dependencies` and `repopulse dependencies` return bounded
+declarative evidence for supported manifests with deterministic ordering,
+explicit limitation/null/truncation semantics, and no changes to scoring or
+historical storage. Runtime metadata is aligned to `0.6.0` / Phase 5.
+
 ## Phase 6 — PWA and offline ⬜
 
 - [ ] Service worker with versioned cache

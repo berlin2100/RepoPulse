@@ -346,6 +346,91 @@ returns at analysis time.
 
 ---
 
+## 9. Dependency Intelligence DTO
+
+`DependencyIntelligenceDTO` is the contract returned by `POST /api/dependencies`
+and consumed by the `repopulse dependencies` CLI command and the dashboard's
+dedicated Dependency Intelligence section. It is a separate surface
+from `RepositorySnapshotDTO` and does not participate in scoring, comparison,
+history, or trends. See [dependency-intelligence.md](dependency-intelligence.md)
+for the full implementation narrative, limits, and security boundaries.
+
+**Schema version:** `1.0` (`DEPENDENCY_INTELLIGENCE_SCHEMA_VERSION` in
+`packages/shared`)
+
+### Top-level structure
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `schemaVersion` | `"1.0"` | Dependency Intelligence schema version |
+| `generatedAt` | `string` | ISO 8601 timestamp when collection completed |
+| `repository` | `RepositoryRecordIdentityDTO` | `id`, `name`, `fullName`, `htmlUrl` |
+| `inventory` | `DependencyInventoryDTO` | Manifest path inventory and tree-completeness metadata |
+| `manifests` | `DependencyManifestDTO[]` | Discovered supported manifest records (max 1,000) |
+| `summary` | `DependencyIntelligenceSummaryDTO` | Counts by manifest status plus `observedDeclarations` |
+| `warnings` | `DependencyDiagnosticDTO[]` | Bounded collection/retrieval/parse warnings (max 100) |
+| `limitations` | `string[]` | Baseline + contextual limitation statements (max 32) |
+
+### Inventory statuses
+
+| Status | Meaning |
+| --- | --- |
+| `present` | At least one supported manifest discovered in the available tree |
+| `missing` | A reliable collected tree contained no supported manifests (does not prove absence of dependencies) |
+| `unavailable` | Tree entries not reliably available; numeric facts are `null` |
+
+### Manifest analysis statuses (schema-supported)
+
+| Status | Meaning | Emitted by current collector? |
+| --- | --- | --- |
+| `parsed` | Supported format interpreted without diagnostics/issues | Yes |
+| `partial` | Some evidence observed but diagnostics/limits prevented complete parse | Yes |
+| `unsupported` | Path detected but no parser available (retained for contract compatibility) | **No** — current collector only discovers formats with parsers |
+| `unavailable` | Content retrieval could not be completed | Yes |
+| `too_large` | Content exceeds configured safety limit | Yes |
+| `invalid` | Fetched content is binary/not UTF-8 or structurally invalid | Yes |
+| `not_analyzed` | Supported manifest intentionally not fetched due to collection bound | Yes |
+
+### Manifest declaration groups (fixed vocabulary)
+
+`runtime`, `development`, `peer`, `optional`, `indirect` — never inferred from package names.
+
+### Key limits (constants from `@repopulse/shared` and `@repopulse/dependencies`)
+
+| Limit | Value |
+| --- | --- |
+| `DEPENDENCY_MAX_MANIFESTS` | 1,000 (absolute DTO array bound) |
+| `DEPENDENCY_COLLECTION_MAX_FETCHED_MANIFESTS` | 20 (selected for retrieval per run) |
+| `DEPENDENCY_PARSER_MAX_INPUT_BYTES` | 256 KiB per manifest |
+| `DEPENDENCY_COLLECTION_MAX_TOTAL_BYTES` | 2 MiB combined |
+| `DEPENDENCY_MAX_DECLARATIONS_PER_MANIFEST` | 2,000 per manifest |
+| `DEPENDENCY_MAX_TOTAL_DECLARATIONS` | 5,000 across all manifests |
+| `DEPENDENCY_MAX_DIAGNOSTICS_PER_MANIFEST` | 50 per manifest |
+| `DEPENDENCY_MAX_WARNINGS` | 100 total |
+| `DEPENDENCY_MAX_LIMITATIONS` | 32 total |
+
+### Null/lower-bound/truncation semantics
+
+- When `inventory.status === "unavailable"`, `packageRootCount`, `manifestCount`,
+  and all summary counts are `null` (never fabricated zeros).
+- `inventory.isLowerBound` is `true` when the tree was truncated or the
+  discovered-manifest cap was reached; observed counts are then lower bounds.
+- `observedDeclarations` counts only declarations actually retained in the DTO;
+  it never represents installed/resolved package state.
+- `unsupportedManifests` in the summary is `0` when entries are available (and
+  `null` when inventory is unavailable); the status remains schema-supported.
+
+### Security notes
+
+- Raw manifest content is never returned in the DTO.
+- Credential-bearing URI-like values (authority userinfo, sensitive query
+  parameters) are omitted with a `credential_uri_omitted` diagnostic.
+- Control characters are stripped from names/constraints with a
+  `control_characters_sanitized` diagnostic.
+- All diagnostics/warnings contain bounded safe messages, not raw content.
+
+---
+
 ## 10. Versioning policy
 
 - `schemaVersion` follows `major.minor`.

@@ -19,6 +19,7 @@ export { DAY_MS, clamp, daysBetween, parseTimestamp, roundTwo } from "./time";
 
 export {
   detectCoverageConfigFiles,
+  detectDependencyManifests,
   detectDocumentationEvidence,
   detectGithubWorkflows,
   detectLintConfigFiles,
@@ -27,7 +28,9 @@ export {
   detectTestFiles,
   detectTypecheckConfigFiles,
   matchesRootFile,
+  type DependencyManifestEvidence,
   type DocumentationTreeEvidence,
+  type PackageEcosystemId,
 } from "./tree-evidence";
 
 export {
@@ -39,3 +42,7 @@ export {
   type RepositoryMetrics,
   type TestingMetrics,
 } from "./metrics";
+
+export {
+  extractCodeQualityObservations,
+} from "./code-quality";

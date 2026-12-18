@@ -2,7 +2,7 @@
  * Repository search component.
  *
  * The component is created once and then updated in place so the user's input
- * and the last submitted query survive loading/error renders.
+ * and the last submitted query survive loading/error/locale renders.
  */
 
 import { validateRepositoryInput } from "../utils/helpers";
@@ -20,6 +20,7 @@ export interface SearchProps {
 export interface SearchUpdate {
   loading?: boolean;
   error?: string | null;
+  locale?: "fa" | "en";
 }
 
 export interface SearchElement extends HTMLElement {
@@ -47,7 +48,8 @@ export function Search({
   initialValue = "",
   locale = "fa",
 }: SearchProps): SearchElement {
-  const t = getTranslations(locale);
+  let currentLocale: "fa" | "en" = locale;
+  let t = getTranslations(currentLocale);
 
   const section = document.createElement("section") as SearchElement;
   section.className = "search-section";
@@ -79,22 +81,30 @@ export function Search({
   `;
 
   const form = section.querySelector<HTMLFormElement>(".search-form")!;
+  const label = section.querySelector<HTMLLabelElement>("label");
   const input = section.querySelector<HTMLInputElement>("#repo-input")!;
   const button = section.querySelector<HTMLButtonElement>(".search-button")!;
+  const hint = section.querySelector<HTMLParagraphElement>("#search-hint");
   const errorElement = section.querySelector<HTMLParagraphElement>(".search-error")!;
 
   input.value = initialValue;
 
   let isLoading = loading;
+  let errorSource: "validation" | "external" | null = null;
 
-  function showError(message: string | null): void {
+  function showError(
+    message: string | null,
+    source: "validation" | "external" = "external",
+  ): void {
     if (message === null || message.trim() === "") {
       errorElement.textContent = "";
       errorElement.hidden = true;
+      errorSource = null;
       return;
     }
     errorElement.textContent = message;
     errorElement.hidden = false;
+    errorSource = source;
   }
 
   function setLoading(nextLoading: boolean): void {
@@ -107,7 +117,24 @@ export function Search({
       : t.search.button;
   }
 
-  section.update = ({ loading: nextLoading, error: nextError }: SearchUpdate) => {
+  function refreshTexts(): void {
+    t = getTranslations(currentLocale);
+    if (label !== null) label.textContent = t.search.placeholder;
+    input.placeholder = t.search.placeholder;
+    if (hint !== null) hint.textContent = t.search.urlPlaceholder;
+    button.innerHTML = isLoading
+      ? `<span class="spinner" aria-hidden="true"></span>${t.search.loading}`
+      : t.search.button;
+    if (errorSource === "validation" && !errorElement.hidden) {
+      showError(getSearchValidationError(input.value, currentLocale), "validation");
+    }
+  }
+
+  section.update = ({ loading: nextLoading, error: nextError, locale: nextLocale }: SearchUpdate) => {
+    if (nextLocale !== undefined && nextLocale !== currentLocale) {
+      currentLocale = nextLocale;
+      refreshTexts();
+    }
     if (nextLoading !== undefined) {
       setLoading(nextLoading);
     }
@@ -125,14 +152,14 @@ export function Search({
     if (isLoading) return;
 
     const value = input.value.trim();
-    const validationError = getSearchValidationError(value, locale);
+    const validationError = getSearchValidationError(value, currentLocale);
     if (validationError === null) {
       showError(null);
       onSearch(value);
       return;
     }
 
-    showError(validationError);
+    showError(validationError, "validation");
     onInvalid?.(validationError);
   });
 

@@ -1,17 +1,21 @@
 import type {
+  DependencyIntelligenceDTO,
   RepositoryComparisonDTO,
   RepositoryHistoryQueryDTO,
   RepositoryHistoryResponseDTO,
   RepositoryIntelligenceReportDTO,
   RepositorySnapshotDTO,
+  RepositoryTrendsDTO,
 } from "@repopulse/shared";
 import {
+  isDependencyIntelligenceDTO,
   isHealthResponse,
   isRecord,
   isRepositoryComparisonDTO,
   isRepositoryHistoryResponseDTO,
   isRepositoryIntelligenceReportDTO,
   isRepositorySnapshotDTO,
+  isRepositoryTrendsDTO,
 } from "./validate";
 
 export interface ApiClientConfig {
@@ -86,6 +90,24 @@ export class ApiClient {
     return this.get<RepositoryHistoryResponseDTO>(
       path,
       isRepositoryHistoryResponseDTO,
+    );
+  }
+
+  async trends(
+    owner: string,
+    repository: string,
+  ): Promise<ApiResponse<RepositoryTrendsDTO>> {
+    const path = `/api/trends/${encodeURIComponent(owner)}/${encodeURIComponent(repository)}`;
+    return this.get<RepositoryTrendsDTO>(path, isRepositoryTrendsDTO);
+  }
+
+  async dependencies(
+    repository: string,
+  ): Promise<ApiResponse<DependencyIntelligenceDTO>> {
+    return this.post<DependencyIntelligenceDTO>(
+      "/api/dependencies",
+      { repository },
+      isDependencyIntelligenceDTO,
     );
   }
 

@@ -38,6 +38,15 @@ export interface GitHubClientOptions {
   now?: () => number;
 }
 
+export interface RequestJsonOptions {
+  /**
+   * Set to `false` to bypass the generic process-local response cache (reads,
+   * writes, and ETag revalidation). Defaults to `true`, preserving existing
+   * behavior for all callers.
+   */
+  cache?: boolean;
+}
+
 export interface PaginationOptions {
   maxPages?: number;
   limit?: number;
@@ -216,9 +225,13 @@ export class GitHubClient {
   async requestJson<T>(
     path: string,
     params?: Record<string, string | number | boolean | undefined>,
+    options: RequestJsonOptions = {},
   ): Promise<T> {
     const url = this.buildUrl(path, params);
-    const result = await this.requestUrlWithMeta<T>(url);
+    const result = await this.requestUrlWithMeta<T>(
+      url,
+      options.cache !== false,
+    );
     return result.data;
   }
 
@@ -332,23 +345,26 @@ export class GitHubClient {
 
   private requestUrlWithMeta<T>(
     url: string,
+    cacheEnabled = true,
   ): Promise<{ data: T; link: string | null }> {
-    const existing = this.inFlight.get(url);
+    const key = cacheEnabled ? url : `no-cache:${url}`;
+    const existing = this.inFlight.get(key);
     if (existing !== undefined) {
       return existing as Promise<{ data: T; link: string | null }>;
     }
 
-    const promise = this.loadUrl<T>(url).finally(() => {
-      this.inFlight.delete(url);
+    const promise = this.loadUrl<T>(url, cacheEnabled).finally(() => {
+      this.inFlight.delete(key);
     });
-    this.inFlight.set(url, promise);
+    this.inFlight.set(key, promise);
     return promise;
   }
 
   private async loadUrl<T>(
     url: string,
+    cacheEnabled: boolean,
   ): Promise<{ data: T; link: string | null }> {
-    const cached = this.cache.get(url);
+    const cached = cacheEnabled ? this.cache.get(url) : undefined;
     const now = this.now();
 
     if (
@@ -360,7 +376,7 @@ export class GitHubClient {
     }
 
     const headers = this.baseHeaders();
-    if (cached?.etag) {
+    if (cacheEnabled && cached?.etag) {
       headers.set("If-None-Match", cached.etag);
     }
 
@@ -381,7 +397,7 @@ export class GitHubClient {
     const link = response.headers.get("link");
     const etag = response.headers.get("etag");
 
-    if (this.cacheTtlMs > 0) {
+    if (cacheEnabled && this.cacheTtlMs > 0) {
       this.storeCache(url, {
         etag,
         link,
@@ -551,11 +567,7 @@ export class GitHubClient {
         throw new GitHubResponseTooLargeError(this.maxResponseBytes);
       }
 
-      const text = await response.text();
-      const byteLength = new TextEncoder().encode(text).byteLength;
-      if (byteLength > this.maxResponseBytes) {
-        throw new GitHubResponseTooLargeError(this.maxResponseBytes);
-      }
+      const text = await this.readResponseTextLimited(response);
 
       return {
         status: response.status,
@@ -579,6 +591,52 @@ export class GitHubClient {
       if (timeoutId !== undefined) clearTimeout(timeoutId);
       release();
     }
+  }
+
+  private async readResponseTextLimited(response: Response): Promise<string> {
+    const body = response.body as
+      | ReadableStream<Uint8Array>
+      | null
+      | undefined;
+    if (
+      body !== null &&
+      body !== undefined &&
+      typeof body.getReader === "function"
+    ) {
+      const reader = body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value === undefined) continue;
+          total += value.byteLength;
+          if (total > this.maxResponseBytes) {
+            await reader.cancel().catch(() => undefined);
+            throw new GitHubResponseTooLargeError(this.maxResponseBytes);
+          }
+          chunks.push(value);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+
+      const combined = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        combined.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      return new TextDecoder().decode(combined);
+    }
+
+    const text = await response.text();
+    const byteLength = new TextEncoder().encode(text).byteLength;
+    if (byteLength > this.maxResponseBytes) {
+      throw new GitHubResponseTooLargeError(this.maxResponseBytes);
+    }
+    return text;
   }
 
   private safeMessage(error: unknown): string {

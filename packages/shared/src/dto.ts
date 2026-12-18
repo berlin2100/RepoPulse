@@ -211,14 +211,83 @@ export interface FactorScoreDTO {
   explanation: string;
 }
 
+export type RecommendationSeverity = "info" | "low" | "medium" | "high";
+
 export interface ScoreRecommendationDTO {
   id: string;
   priority: RecommendationPriority;
+  /** Stable category used for grouping and prioritization rules. */
   category: string;
   title: string;
   description: string;
   reason: string;
   evidence: string[];
+  /** Optional qualitative severity for UI prioritization (additive). */
+  severity?: RecommendationSeverity;
+  /** Optional machine-readable evidence identifiers (additive). */
+  evidenceIds?: string[];
+  /** Optional deterministic ordering key (lower sorts first, additive). */
+  priorityRank?: number;
+}
+
+export type CodeQualityObservationStatus =
+  | ScoreEvidenceStatus
+  | "not_applicable";
+
+export interface CodeQualityObservationDTO {
+  id: string;
+  label: string;
+  status: CodeQualityObservationStatus;
+  value: string | number | boolean | null;
+  explanation: string;
+}
+
+export interface CodeQualityLanguageSummaryDTO {
+  available: boolean;
+  mainLanguage: string | null;
+  totalBytes: number;
+  topLanguages: Array<{ name: string; percentage: number }>;
+  note: string;
+}
+
+export interface CodeQualityObservationsDTO {
+  /** Always "1.0" for this extension field. */
+  version: "1.0";
+  generatedAt: string;
+  summary: string;
+  languageSummary: CodeQualityLanguageSummaryDTO;
+  structure: CodeQualityObservationDTO[];
+  tooling: CodeQualityObservationDTO[];
+  maintainabilitySignals: CodeQualityObservationDTO[];
+  limitations: string[];
+}
+
+export type RepositoryRiskLevel = "low" | "moderate" | "high" | "unknown";
+export type RepositoryRiskDataAvailability =
+  | "sufficient"
+  | "partial"
+  | "unavailable";
+
+export interface RepositoryRiskItemDTO {
+  id: string;
+  category: string;
+  level: RepositoryRiskLevel;
+  title: string;
+  rationale: string[];
+  evidence: ScoreEvidenceDTO[];
+  confidence: number;
+  dataAvailability: RepositoryRiskDataAvailability;
+  /** True when the signal is inferred rather than directly verified. */
+  inferred: boolean;
+}
+
+export interface RepositoryRiskAssessmentDTO {
+  /** Always "1.0" for this extension field. */
+  version: "1.0";
+  generatedAt: string;
+  summary: string;
+  risks: RepositoryRiskItemDTO[];
+  warnings: string[];
 }
 
 export interface RepositoryIdentityDTO {
@@ -267,4 +336,8 @@ export interface RepositoryIntelligenceReportDTO
   repository: RepositoryIdentityDTO;
   limitations: string[];
   metadata: ScoringMetadataDTO;
+  /** Optional Phase 5.1 code-quality observations (additive). */
+  codeQuality?: CodeQualityObservationsDTO;
+  /** Optional Phase 5.1 repository risk assessment (additive). */
+  risks?: RepositoryRiskAssessmentDTO;
 }

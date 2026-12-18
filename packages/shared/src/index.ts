@@ -1,13 +1,49 @@
 export const PROJECT_NAME = "RepoPulse";
-export const PROJECT_VERSION = "0.5.0";
+export const PROJECT_VERSION = "0.6.0";
 export const PROJECT_DESCRIPTION =
   "GitHub Repository Intelligence & Analytics Platform";
 
 /** Current delivery phase. */
-export const CURRENT_PHASE = 4;
+export const CURRENT_PHASE = 5;
 
 export { parseBoundedInt, parsePort } from "./env";
 export { redactSecrets } from "./redact";
+export {
+  DEPENDENCY_ECOSYSTEM_ORDER,
+  DEPENDENCY_GROUP_ORDER,
+  DEPENDENCY_INTELLIGENCE_LIMITATIONS,
+  DEPENDENCY_INTELLIGENCE_SCHEMA_VERSION,
+  DEPENDENCY_INVENTORY_STATUSES,
+  DEPENDENCY_MANIFEST_ANALYSIS_STATUSES,
+  DEPENDENCY_MAX_BLOB_SHA_LENGTH,
+  DEPENDENCY_MAX_CONSTRAINT_LENGTH,
+  DEPENDENCY_MAX_DECLARATIONS_PER_MANIFEST,
+  DEPENDENCY_MAX_DIAGNOSTIC_CODE_LENGTH,
+  DEPENDENCY_MAX_DIAGNOSTIC_MESSAGE_LENGTH,
+  DEPENDENCY_MAX_DIAGNOSTICS_PER_MANIFEST,
+  DEPENDENCY_MAX_ECOSYSTEMS,
+  DEPENDENCY_MAX_FORMAT_LENGTH,
+  DEPENDENCY_MAX_LIMITATION_LENGTH,
+  DEPENDENCY_MAX_LIMITATIONS,
+  DEPENDENCY_MAX_MANIFESTS,
+  DEPENDENCY_MAX_NAME_LENGTH,
+  DEPENDENCY_MAX_PACKAGE_ROOT_LENGTH,
+  DEPENDENCY_MAX_PATH_LENGTH,
+  DEPENDENCY_MAX_REASON_LENGTH,
+  DEPENDENCY_MAX_TOTAL_DECLARATIONS,
+  DEPENDENCY_MAX_WARNINGS,
+  type DependencyDeclarationDTO,
+  type DependencyDiagnosticDTO,
+  type DependencyEcosystemId,
+  type DependencyEcosystemSummaryDTO,
+  type DependencyGroup,
+  type DependencyIntelligenceDTO,
+  type DependencyIntelligenceSummaryDTO,
+  type DependencyInventoryDTO,
+  type DependencyInventoryStatus,
+  type DependencyManifestAnalysisStatus,
+  type DependencyManifestDTO,
+} from "./dependencies";
 export {
   COMPARISON_MAX_REPOSITORIES,
   COMPARISON_MIN_REPOSITORIES,
@@ -27,17 +63,27 @@ export {
   HISTORY_MAX_RECORDS,
   HISTORY_RECORD_SCHEMA_VERSION,
   HISTORY_SCHEMA_VERSION,
+  type FactorTrendEntryDTO,
+  type OverallScoreTrendDTO,
   type RepositoryHistoryFactorDTO,
   type RepositoryHistoryFileDTO,
   type RepositoryHistoryQueryDTO,
   type RepositoryHistoryRecordDTO,
   type RepositoryHistoryResponseDTO,
+  type RepositoryTrendsDTO,
+  type TrendDataSufficiencyDTO,
+  type TrendDirection,
+  type UnavailableTrendSectionDTO,
 } from "./history";
 export {
   INTELLIGENCE_SCHEMA_VERSION,
   SCORING_MODEL_NAME,
   SCORING_MODEL_VERSION,
   SNAPSHOT_SCHEMA_VERSION,
+  type CodeQualityLanguageSummaryDTO,
+  type CodeQualityObservationDTO,
+  type CodeQualityObservationStatus,
+  type CodeQualityObservationsDTO,
   type CollectionWarningDTO,
   type CommitActorDTO,
   type CommitDTO,
@@ -51,11 +97,16 @@ export {
   type NameEvidenceDTO,
   type ProjectIndicatorsDTO,
   type RecommendationPriority,
+  type RecommendationSeverity,
   type RepositoryDTO,
   type RepositoryHealthScoreDTO,
   type RepositoryIdentityDTO,
   type RepositoryIntelligenceReportDTO,
   type RepositoryLicenseDTO,
+  type RepositoryRiskAssessmentDTO,
+  type RepositoryRiskDataAvailability,
+  type RepositoryRiskItemDTO,
+  type RepositoryRiskLevel,
   type RepositorySnapshotDTO,
   type ScoreEvidenceDTO,
   type ScoreEvidenceStatus,

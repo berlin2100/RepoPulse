@@ -1,0 +1,31 @@
+{
+  "name": "acme/demo",
+  "description": "Fixture composer manifest",
+  "config": {
+    "platform": {
+      "php": "8.2.0"
+    }
+  },
+  "scripts": {
+    "test": "phpunit"
+  },
+  "repositories": [
+    {
+      "type": "vcs",
+      "url": "https://example.invalid/repo"
+    }
+  ],
+  "autoload": {
+    "psr-4": {
+      "Acme\\": "src/"
+    }
+  },
+  "require": {
+    "php": "^8.2",
+    "ext-json": "*",
+    "monolog/monolog": "^3.0"
+  },
+  "require-dev": {
+    "phpunit/phpunit": "^11.0"
+  }
+}

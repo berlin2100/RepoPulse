@@ -47,6 +47,66 @@ export interface RepositoryHistoryQueryDTO {
   to?: string;
 }
 
+export type TrendDirection =
+  | "improving"
+  | "declining"
+  | "stable"
+  | "insufficient_data";
+
+export interface TrendDataSufficiencyDTO {
+  recordCount: number;
+  minimumRequired: number;
+  sufficient: boolean;
+  notes: string[];
+}
+
+export interface OverallScoreTrendDTO {
+  direction: TrendDirection;
+  previousScore: number | null;
+  latestScore: number | null;
+  absoluteChange: number | null;
+  percentChange: number | null;
+  previousCapturedAt: string | null;
+  latestCapturedAt: string | null;
+  scoringModelVersions: string[];
+  modelVersionChanged: boolean;
+  explanation: string;
+  dataSufficiency: TrendDataSufficiencyDTO;
+}
+
+export interface FactorTrendEntryDTO {
+  id: string;
+  name?: string;
+  direction: TrendDirection;
+  previousScore: number | null;
+  latestScore: number | null;
+  absoluteChange: number | null;
+  previousAvailable: boolean;
+  latestAvailable: boolean;
+  previousConfidence: number | null;
+  latestConfidence: number | null;
+  explanation: string;
+}
+
+export interface UnavailableTrendSectionDTO {
+  status: "unavailable_from_stored_history";
+  reason: string;
+}
+
+export interface RepositoryTrendsDTO {
+  schemaVersion: typeof HISTORY_SCHEMA_VERSION;
+  computedAt: string;
+  repository: {
+    fullName: string;
+    htmlUrl: string | null;
+  };
+  overall: OverallScoreTrendDTO;
+  factors: FactorTrendEntryDTO[];
+  risks: UnavailableTrendSectionDTO;
+  codeQuality: UnavailableTrendSectionDTO;
+  warnings: string[];
+}
+
 export interface RepositoryHistoryResponseDTO {
   schemaVersion: typeof HISTORY_SCHEMA_VERSION;
   repository: {

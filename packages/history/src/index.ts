@@ -17,3 +17,5 @@ export {
   isRepositoryHistoryRecord,
   isRepositoryRecordIdentity,
 } from "./validate";
+
+export { computeRepositoryTrends } from "./trends";

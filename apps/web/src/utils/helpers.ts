@@ -16,15 +16,48 @@ export function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-export function formatDate(isoString: string): string {
+/**
+ * Return the normalized absolute URL only when it uses a safe navigable
+ * scheme (`http:`/`https:`). Returns `null` for `javascript:`, `data:`,
+ * relative, or otherwise malformed values so callers can fall back to plain
+ * text instead of emitting a dangerous `href`.
+ */
+export function safeHttpUrl(value: string): string | null {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+export function formatDate(isoString: string, locale: "fa" | "en" = "fa"): string {
   try {
     const date = new Date(isoString);
-    return date.toLocaleString("fa-IR", {
+    if (Number.isNaN(date.getTime())) return isoString;
+    return date.toLocaleString(locale === "fa" ? "fa-IR" : "en-GB", {
       year: "numeric",
       month: "long",
       day: "numeric",
       hour: "2-digit",
       minute: "2-digit",
+    });
+  } catch {
+    return isoString;
+  }
+}
+
+export function formatShortDate(
+  isoString: string,
+  locale: "fa" | "en" = "fa",
+): string {
+  try {
+    const date = new Date(isoString);
+    if (Number.isNaN(date.getTime())) return isoString;
+    return date.toLocaleDateString(locale === "fa" ? "fa-IR" : "en-GB", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
     });
   } catch {
     return isoString;
@@ -116,6 +149,30 @@ export function getToneColor(tone: "positive" | "neutral" | "caution" | "insuffi
     case "neutral": return "#ffcc00";
     case "caution": return "#ff8800";
     case "insufficient": return "#9fb0cc";
+  }
+}
+
+/** Theme-aware CSS custom property for a presentation tone. */
+export function getToneColorVar(
+  tone: "positive" | "neutral" | "caution" | "insufficient",
+): string {
+  switch (tone) {
+    case "positive": return "var(--accent)";
+    case "neutral": return "var(--warning)";
+    case "caution": return "var(--caution)";
+    case "insufficient": return "var(--text-dim)";
+  }
+}
+
+/** Theme-aware CSS custom property for a recommendation priority. */
+export function getPriorityColorVar(priority: string): string {
+  switch (priority) {
+    case "critical": return "var(--danger)";
+    case "high": return "var(--caution)";
+    case "medium": return "var(--warning)";
+    case "low": return "var(--accent)";
+    case "informational": return "var(--info)";
+    default: return "var(--text-dim)";
   }
 }
 

@@ -364,6 +364,11 @@
       "reason": "Only 1 distinct contributor(s) were observed.",
       "evidence": [
         "Contributors observed: 1"
+      ],
+      "severity": "medium",
+      "priorityRank": 2,
+      "evidenceIds": [
+        "community.limited-contributors.evidence.1"
       ]
     },
     {
@@ -375,6 +380,11 @@
       "reason": "Test directories exist, but no file matched the documented test patterns.",
       "evidence": [
         "Test directory: tests"
+      ],
+      "severity": "medium",
+      "priorityRank": 2,
+      "evidenceIds": [
+        "testing.unrecognized-test-files.evidence.1"
       ]
     },
     {
@@ -387,6 +397,12 @@
       "evidence": [
         "Top contributor share: 1",
         "Contributors observed: 1"
+      ],
+      "severity": "low",
+      "priorityRank": 3,
+      "evidenceIds": [
+        "community.concentration.evidence.1",
+        "community.concentration.evidence.2"
       ]
     },
     {
@@ -398,6 +414,11 @@
       "reason": "No CHANGELOG, HISTORY, or NEWS file was observed.",
       "evidence": [
         "CHANGELOG*/HISTORY*/NEWS*: not observed"
+      ],
+      "severity": "low",
+      "priorityRank": 3,
+      "evidenceIds": [
+        "documentation.changelog-missing.evidence.1"
       ]
     },
     {
@@ -409,6 +430,11 @@
       "reason": "No CONTRIBUTING file was observed in the collected tree.",
       "evidence": [
         "CONTRIBUTING*: not observed"
+      ],
+      "severity": "low",
+      "priorityRank": 3,
+      "evidenceIds": [
+        "documentation.contributing-missing.evidence.1"
       ]
     },
     {
@@ -420,6 +446,11 @@
       "reason": "No SECURITY file was observed in the collected tree.",
       "evidence": [
         "SECURITY*: not observed"
+      ],
+      "severity": "low",
+      "priorityRank": 3,
+      "evidenceIds": [
+        "documentation.security-missing.evidence.1"
       ]
     },
     {
@@ -431,6 +462,11 @@
       "reason": "No recognised coverage configuration file was observed in the collected tree.",
       "evidence": [
         "Coverage configuration: 0"
+      ],
+      "severity": "low",
+      "priorityRank": 3,
+      "evidenceIds": [
+        "testing.no-coverage-config.evidence.1"
       ]
     },
     {
@@ -442,6 +478,11 @@
       "reason": "No recognised lint configuration file was observed in the collected tree.",
       "evidence": [
         "Lint configuration: 0"
+      ],
+      "severity": "low",
+      "priorityRank": 3,
+      "evidenceIds": [
+        "testing.no-lint-config.evidence.1"
       ]
     },
     {
@@ -454,6 +495,12 @@
       "evidence": [
         "Stars: 1234",
         "Community factor score: 22.59"
+      ],
+      "severity": "info",
+      "priorityRank": 4,
+      "evidenceIds": [
+        "community.popularity-not-quality.evidence.1",
+        "community.popularity-not-quality.evidence.2"
       ]
     },
     {
@@ -465,6 +512,11 @@
       "reason": "No CODE_OF_CONDUCT file was observed in the collected tree.",
       "evidence": [
         "CODE_OF_CONDUCT*: not observed"
+      ],
+      "severity": "info",
+      "priorityRank": 4,
+      "evidenceIds": [
+        "documentation.code-of-conduct-missing.evidence.1"
       ]
     },
     {
@@ -476,6 +528,11 @@
       "reason": "No docs, doc, or documentation directory was observed.",
       "evidence": [
         "docs/: not observed"
+      ],
+      "severity": "info",
+      "priorityRank": 4,
+      "evidenceIds": [
+        "documentation.directory-missing.evidence.1"
       ]
     },
     {
@@ -487,6 +544,11 @@
       "reason": "The snapshot did not contain a homepage URL.",
       "evidence": [
         "snapshot.repository.homepage: null or empty"
+      ],
+      "severity": "info",
+      "priorityRank": 4,
+      "evidenceIds": [
+        "documentation.homepage-missing.evidence.1"
       ]
     },
     {
@@ -498,6 +560,11 @@
       "reason": "No recognised type-check configuration file was observed in the collected tree.",
       "evidence": [
         "Type-check configuration: 0"
+      ],
+      "severity": "info",
+      "priorityRank": 4,
+      "evidenceIds": [
+        "testing.no-typecheck-config.evidence.1"
       ]
     }
   ],
@@ -532,5 +599,285 @@
       "Contributors collected: 1.",
       "File tree entries: collected."
     ]
+  },
+  "codeQuality": {
+    "version": "1.0",
+    "generatedAt": "2026-12-09T00:00:00.000Z",
+    "summary": "Primary language observed: TypeScript. Tree-based structure/tooling observations were derived from 2 collected entries.",
+    "languageSummary": {
+      "available": true,
+      "mainLanguage": "TypeScript",
+      "totalBytes": 10000,
+      "topLanguages": [
+        {
+          "name": "TypeScript",
+          "percentage": 80
+        },
+        {
+          "name": "CSS",
+          "percentage": 15
+        },
+        {
+          "name": "Shell",
+          "percentage": 5
+        }
+      ],
+      "note": "Language bytes are reported by GitHub's language endpoint for the default branch snapshot context."
+    },
+    "structure": [
+      {
+        "id": "structure.tree",
+        "label": "File tree availability",
+        "status": "present",
+        "value": true,
+        "explanation": "File tree collected with 2 entries (truncated: false)."
+      },
+      {
+        "id": "structure.tree.truncated",
+        "label": "Tree truncation",
+        "status": "informational",
+        "value": false,
+        "explanation": "Tree was not reported as truncated by collection limits."
+      },
+      {
+        "id": "structure.packageRoots",
+        "label": "Project manifest and package roots",
+        "status": "missing",
+        "value": 0,
+        "explanation": "No supported project or package manifest was observed in the collected file tree. This is not proof that the repository has no dependencies or build configuration. Manifest presence is structural inventory evidence only; dependency health, vulnerability status, dependency freshness, and build success are not evaluated."
+      },
+      {
+        "id": "structure.src",
+        "label": "Source directory (src/)",
+        "status": "present",
+        "value": true,
+        "explanation": "A top-level src/ directory or src/ paths were observed in the collected tree."
+      },
+      {
+        "id": "structure.testsDir",
+        "label": "Tests directory (tests/test)",
+        "status": "missing",
+        "value": null,
+        "explanation": "No tests/ or test/ directory/path pattern was observed in the collected tree (does not prove tests are absent)."
+      },
+      {
+        "id": "structure.docsDir",
+        "label": "Documentation directory (docs/doc/documentation)",
+        "status": "missing",
+        "value": null,
+        "explanation": "No common documentation directory was observed in the collected tree."
+      }
+    ],
+    "tooling": [
+      {
+        "id": "tooling.packageJson",
+        "label": "package.json",
+        "status": "present",
+        "value": true,
+        "explanation": "package.json was detected in the collected tree/indicators."
+      },
+      {
+        "id": "tooling.tsconfig",
+        "label": "tsconfig.json",
+        "status": "present",
+        "value": true,
+        "explanation": "tsconfig.json was detected in the collected tree/indicators."
+      },
+      {
+        "id": "tooling.githubActions",
+        "label": "GitHub Actions workflows",
+        "status": "present",
+        "value": 1,
+        "explanation": "Detected 1 workflow file(s) under .github/workflows (presence only)."
+      },
+      {
+        "id": "tooling.testConfig",
+        "label": "Test framework/config files",
+        "status": "missing",
+        "value": null,
+        "explanation": "No common test framework/config files were observed from tree evidence."
+      },
+      {
+        "id": "tooling.lintConfig",
+        "label": "Lint configuration files",
+        "status": "missing",
+        "value": null,
+        "explanation": "No common lint config files were observed from tree evidence."
+      },
+      {
+        "id": "tooling.typecheckConfig",
+        "label": "Type-check configuration files",
+        "status": "missing",
+        "value": null,
+        "explanation": "No common type-check config files were observed from tree evidence."
+      }
+    ],
+    "maintainabilitySignals": [
+      {
+        "id": "maintainability.monorepoHint",
+        "label": "Monorepo/workspace structure hint",
+        "status": "informational",
+        "value": true,
+        "explanation": "Observed packages/apps directories or workspace-related files suggest a multi-package layout (inferred from tree/indicators)."
+      },
+      {
+        "id": "maintainability.incompleteTree",
+        "label": "Incomplete tree evidence",
+        "status": "informational",
+        "value": false,
+        "explanation": "No tree truncation was reported for documentation/testing evidence collection."
+      },
+      {
+        "id": "maintainability.largeTree",
+        "label": "Large file tree (observed count)",
+        "status": "informational",
+        "value": 2,
+        "explanation": "Observed file tree entry count from the collected snapshot (size alone is not a quality judgment)."
+      }
+    ],
+    "limitations": []
+  },
+  "risks": {
+    "version": "1.0",
+    "generatedAt": "2026-12-09T00:00:00.000Z",
+    "summary": "Risk summary: 1 high, 0 moderate, 0 unknown (conservative, evidence-based).",
+    "risks": [
+      {
+        "id": "maintenanceRisk",
+        "category": "maintenanceRisk",
+        "level": "low",
+        "title": "Maintenance risk",
+        "rationale": [
+          "Recent push activity suggests lower apparent maintenance risk from recency alone."
+        ],
+        "evidence": [
+          {
+            "id": "risk.maintenance.archived",
+            "label": "Archived flag",
+            "source": "repository metadata",
+            "status": "informational",
+            "weight": 1,
+            "value": false,
+            "explanation": "Repository is not marked archived (or status not indicated as archived)."
+          },
+          {
+            "id": "risk.maintenance.disabled",
+            "label": "Disabled flag",
+            "source": "repository metadata",
+            "status": "informational",
+            "weight": 1,
+            "value": false,
+            "explanation": "Repository is not marked disabled (or status unknown)."
+          }
+        ],
+        "confidence": 75,
+        "dataAvailability": "sufficient",
+        "inferred": false
+      },
+      {
+        "id": "activityRisk",
+        "category": "activityRisk",
+        "level": "low",
+        "title": "Development inactivity risk",
+        "rationale": [
+          "Recent commit activity is present within the observed window."
+        ],
+        "evidence": [
+          {
+            "id": "risk.activity.recency",
+            "label": "Most recent commit age (days)",
+            "source": "commit metrics",
+            "status": "present",
+            "weight": 1,
+            "value": 0.5,
+            "explanation": "Age of the newest collected commit in the observation window context."
+          }
+        ],
+        "confidence": 75,
+        "dataAvailability": "sufficient",
+        "inferred": false
+      },
+      {
+        "id": "testingCiRisk",
+        "category": "testingCiRisk",
+        "level": "low",
+        "title": "Testing and CI evidence risk",
+        "rationale": [
+          "Both test and CI indicators were observed in tree evidence (presence only).",
+          "Tree-based indicators show presence of files/configs only; they do not prove tests pass or CI succeeds."
+        ],
+        "evidence": [
+          {
+            "id": "risk.testing.hasTests",
+            "label": "Test indicators present",
+            "source": "testing metrics",
+            "status": "present",
+            "weight": 1,
+            "value": true,
+            "explanation": "Some test-related indicators were observed."
+          },
+          {
+            "id": "risk.testing.hasCi",
+            "label": "CI indicators present",
+            "source": "testing metrics",
+            "status": "present",
+            "weight": 1,
+            "value": true,
+            "explanation": "Some CI-related indicators were observed."
+          }
+        ],
+        "confidence": 60,
+        "dataAvailability": "sufficient",
+        "inferred": true
+      },
+      {
+        "id": "documentationRisk",
+        "category": "documentationRisk",
+        "level": "low",
+        "title": "Documentation gap risk",
+        "rationale": [
+          "Core documentation signals (including README and additional docs artifacts) are present."
+        ],
+        "evidence": [
+          {
+            "id": "risk.docs.readme",
+            "label": "README present",
+            "source": "documentation metrics",
+            "status": "present",
+            "weight": 1,
+            "value": true,
+            "explanation": "README was detected."
+          }
+        ],
+        "confidence": 70,
+        "dataAvailability": "sufficient",
+        "inferred": false
+      },
+      {
+        "id": "communityBusFactorSignal",
+        "category": "communityBusFactorSignal",
+        "title": "Contributor concentration signal (bus-factor indicator)",
+        "level": "high",
+        "rationale": [
+          "Only one (or zero observed) contributor detected in collected data; this is an inferred concentration signal, not proof of bus-factor risk.",
+          "This is an inferred signal only. True bus-factor requires knowledge of critical-path ownership and review practices not available here."
+        ],
+        "evidence": [
+          {
+            "id": "risk.community.total",
+            "label": "Total contributors (observed)",
+            "source": "community metrics",
+            "status": "present",
+            "weight": 1,
+            "value": 1,
+            "explanation": "Observed contributor count from collected data (may be truncated by API limits)."
+          }
+        ],
+        "confidence": 55,
+        "dataAvailability": "sufficient",
+        "inferred": true
+      }
+    ],
+    "warnings": []
   }
 }

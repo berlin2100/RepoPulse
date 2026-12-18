@@ -9,6 +9,7 @@ import {
   type ScoringMetadataDTO,
 } from "@repopulse/shared";
 import {
+  extractCodeQualityObservations,
   extractRepositoryMetrics,
   roundTwo,
   type MetricOptions,
@@ -16,6 +17,7 @@ import {
 } from "@repopulse/core";
 import { scoreFactors } from "./factors";
 import { buildRecommendations } from "./recommendations";
+import { buildRepositoryRiskAssessment } from "./risks";
 import {
   deriveScoreLabel,
   FACTOR_WEIGHTS,
@@ -254,6 +256,8 @@ export function scoreRepository(
     overall.coverage,
     overall.supportedWeight,
   );
+  const codeQuality = extractCodeQualityObservations(snapshot, metrics);
+  const risks = buildRepositoryRiskAssessment(metrics, snapshot.analyzedAt);
 
   return {
     schemaVersion: INTELLIGENCE_SCHEMA_VERSION,
@@ -275,5 +279,7 @@ export function scoreRepository(
       overall.supportedWeight,
       overall.totalWeight,
     ),
+    codeQuality,
+    risks,
   };
 }
